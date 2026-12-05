@@ -12,6 +12,7 @@
 #include <filesystem>
 #include <array>
 #include <map>
+#include <set>
 #include <sstream>
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
@@ -25,6 +26,7 @@
 #include "Skybox.h"
 #include "EditorUI.h"
 #include "Contributors.h"
+#include "StudioModel.h"
 
 static std::string ToLower(std::string value) {
     std::transform(value.begin(), value.end(), value.begin(), [](unsigned char c) {
@@ -365,6 +367,311 @@ static bool EnsureViewportFramebuffer(ViewportFramebuffer& target, int width, in
     return true;
 }
 
+struct ShaderUniforms {
+    GLint diffuseMap;
+    GLint normalMap;
+    GLint glossMap;
+    GLint lumaMap;
+    GLint bumpMap;
+    GLint detailMap;
+    GLint skybox;
+    GLint useSkybox;
+    GLint viewPos;
+    GLint lightPos;
+    GLint lightIntensity;
+    GLint lightColor;
+    GLint albedo;
+    GLint metallic;
+    GLint roughness;
+    GLint reflectScale;
+    GLint smoothness;
+    GLint glossIntensity;
+    GLint normalIntensity;
+    GLint lumaIntensity;
+    GLint bumpIntensity;
+    GLint detailIntensity;
+    GLint reliefScale;
+    GLint refractScale;
+    GLint aberrationScale;
+    GLint model;
+    GLint view;
+    GLint projection;
+    GLint useDiffuse;
+    GLint useDiffuseAlpha;
+    GLint useNormal;
+    GLint normalMapMode;
+    GLint hasNormalMap;
+    GLint diffuseIsSRGB;
+    GLint glossIsSRGB;
+    GLint useGloss;
+    GLint useLuma;
+    GLint useBump;
+    GLint useDetail;
+    GLint detailScale;
+    GLint textureScale;
+
+    explicit ShaderUniforms(GLuint program)
+        : diffuseMap(glGetUniformLocation(program, "diffuseMap")),
+          normalMap(glGetUniformLocation(program, "normalMap")),
+          glossMap(glGetUniformLocation(program, "glossMap")),
+          lumaMap(glGetUniformLocation(program, "lumaMap")),
+          bumpMap(glGetUniformLocation(program, "bumpMap")),
+          detailMap(glGetUniformLocation(program, "detailMap")),
+          skybox(glGetUniformLocation(program, "skybox")),
+          useSkybox(glGetUniformLocation(program, "useSkybox")),
+          viewPos(glGetUniformLocation(program, "viewPos")),
+          lightPos(glGetUniformLocation(program, "lightPos")),
+          lightIntensity(glGetUniformLocation(program, "lightIntensity")),
+          lightColor(glGetUniformLocation(program, "lightColor")),
+          albedo(glGetUniformLocation(program, "albedo")),
+          metallic(glGetUniformLocation(program, "metallic")),
+          roughness(glGetUniformLocation(program, "roughness")),
+          reflectScale(glGetUniformLocation(program, "reflectScale")),
+          smoothness(glGetUniformLocation(program, "smoothness")),
+          glossIntensity(glGetUniformLocation(program, "glossIntensity")),
+          normalIntensity(glGetUniformLocation(program, "normalIntensity")),
+          lumaIntensity(glGetUniformLocation(program, "lumaIntensity")),
+          bumpIntensity(glGetUniformLocation(program, "bumpIntensity")),
+          detailIntensity(glGetUniformLocation(program, "detailIntensity")),
+          reliefScale(glGetUniformLocation(program, "reliefScale")),
+          refractScale(glGetUniformLocation(program, "refractScale")),
+          aberrationScale(glGetUniformLocation(program, "aberrationScale")),
+          model(glGetUniformLocation(program, "model")),
+          view(glGetUniformLocation(program, "view")),
+          projection(glGetUniformLocation(program, "projection")),
+          useDiffuse(glGetUniformLocation(program, "useDiffuse")),
+          useDiffuseAlpha(glGetUniformLocation(program, "useDiffuseAlpha")),
+          useNormal(glGetUniformLocation(program, "useNormal")),
+          normalMapMode(glGetUniformLocation(program, "normalMapMode")),
+          hasNormalMap(glGetUniformLocation(program, "hasNormalMap")),
+          diffuseIsSRGB(glGetUniformLocation(program, "diffuseIsSRGB")),
+          glossIsSRGB(glGetUniformLocation(program, "glossIsSRGB")),
+          useGloss(glGetUniformLocation(program, "useGloss")),
+          useLuma(glGetUniformLocation(program, "useLuma")),
+          useBump(glGetUniformLocation(program, "useBump")),
+          useDetail(glGetUniformLocation(program, "useDetail")),
+          detailScale(glGetUniformLocation(program, "detailScale")),
+          textureScale(glGetUniformLocation(program, "textureScale")) {}
+};
+
+static std::string NormalizeMaterialBaseName(const std::string& name) {
+    std::string lower = ToLower(name);
+    const auto slash = lower.find_last_of("/\\");
+    if (slash != std::string::npos) lower = lower.substr(slash + 1);
+    const auto dot = lower.find_last_of('.');
+    if (dot != std::string::npos) lower = lower.substr(0, dot);
+    return lower;
+}
+
+static void EnsureMaterialTexturesLoaded(Material& mat) {
+    if (!mat.textures.empty()) return;
+    if (mat.diffusePath[0] != '\0' || mat.normalPath[0] != '\0' || mat.glossPath[0] != '\0' ||
+        mat.lumaPath[0] != '\0' || mat.bumpPath[0] != '\0' || mat.detailPath[0] != '\0') {
+        mat.loadTextures();
+    }
+}
+
+struct StudioMaterialCache {
+    std::string cachedModelPath;
+    std::size_t cachedMatFileCount = 0;
+    std::map<std::string, Material> matchedByBaseName;
+
+    void clear() {
+        for (auto& kv : matchedByBaseName) {
+            kv.second.releaseTextures();
+        }
+        matchedByBaseName.clear();
+        cachedModelPath.clear();
+        cachedMatFileCount = 0;
+    }
+
+    void syncForModel(const StudioModelData& model, const std::vector<std::string>& matFiles, bool autoAssignTextures) {
+        if (!model.loaded) {
+            clear();
+            return;
+        }
+        if (cachedModelPath == model.filePath && cachedMatFileCount == matFiles.size()) {
+            return;
+        }
+
+        clear();
+        cachedModelPath = model.filePath;
+        cachedMatFileCount = matFiles.size();
+
+        std::set<std::string> neededNames;
+        for (const auto& submesh : model.submeshes) {
+            const std::string base = NormalizeMaterialBaseName(submesh.textureName);
+            if (!base.empty()) neededNames.insert(base);
+        }
+        if (neededNames.empty()) return;
+
+        for (const std::string& matFile : matFiles) {
+            if (neededNames.empty()) break;
+            std::vector<Material> fileMaterials;
+            if (!LoadAllMaterials(matFile, fileMaterials, autoAssignTextures)) continue;
+            for (auto& mat : fileMaterials) {
+                const std::string base = NormalizeMaterialBaseName(mat.name);
+                if (base.empty()) continue;
+                auto needIt = neededNames.find(base);
+                if (needIt == neededNames.end()) continue;
+
+                Material& stored = matchedByBaseName[base];
+                stored = std::move(mat);
+                stored.loadTextures();
+                neededNames.erase(needIt);
+                if (neededNames.empty()) break;
+            }
+        }
+    }
+};
+
+static void BindMaterialForStudioMesh(
+    const StudioSubmeshGPU& submesh,
+    int submeshIndex,
+    const EditorConfig& editorCfg,
+    int currentMatIndex,
+    std::vector<Material>& materials,
+    StudioMaterialCache& studioMatCache,
+    const ShaderUniforms& uniforms,
+    bool useNormal, bool useGloss, bool useLuma, bool useBump
+) {
+    Material* targetMat = nullptr;
+
+    if (editorCfg.mdlMaterialMode == 0) {
+        if (!materials.empty() && currentMatIndex >= 0 && static_cast<std::size_t>(currentMatIndex) < materials.size()) {
+            targetMat = &materials[currentMatIndex];
+            EnsureMaterialTexturesLoaded(*targetMat);
+        }
+    } else if (editorCfg.mdlMaterialMode == 1) {
+        const std::string submeshLower = NormalizeMaterialBaseName(submesh.textureName);
+        if (!submeshLower.empty()) {
+            for (auto& mat : materials) {
+                if (NormalizeMaterialBaseName(mat.name) == submeshLower) {
+                    targetMat = &mat;
+                    EnsureMaterialTexturesLoaded(*targetMat);
+                    break;
+                }
+            }
+            if (!targetMat) {
+                auto cacheIt = studioMatCache.matchedByBaseName.find(submeshLower);
+                if (cacheIt != studioMatCache.matchedByBaseName.end()) {
+                    targetMat = &cacheIt->second;
+                }
+            }
+        }
+    } else if (editorCfg.mdlMaterialMode == 2) {
+        if (submeshIndex == editorCfg.mdlSelectedMesh && !materials.empty() &&
+            currentMatIndex >= 0 && static_cast<std::size_t>(currentMatIndex) < materials.size()) {
+            targetMat = &materials[currentMatIndex];
+            EnsureMaterialTexturesLoaded(*targetMat);
+        }
+    }
+
+    if (targetMat) {
+        glUniform1f(uniforms.reflectScale, targetMat->reflectScale);
+        glUniform1f(uniforms.smoothness, targetMat->smoothness);
+        glUniform1f(uniforms.reliefScale, targetMat->reliefScale);
+        glUniform1f(uniforms.refractScale, targetMat->refractScale);
+        glUniform1f(uniforms.aberrationScale, targetMat->aberrationScale);
+
+        auto diffuseIt = targetMat->textures.find("diffuse");
+        if (diffuseIt != targetMat->textures.end() && diffuseIt->second != 0) {
+            glActiveTexture(GL_TEXTURE0);
+            glBindTexture(GL_TEXTURE_2D, diffuseIt->second);
+            const TextureFormatInfo diffuseInfo = GetTextureFormatInfo(diffuseIt->second);
+            const bool diffuseNeedsNoDecode = !diffuseInfo.valid || diffuseInfo.srgb;
+            glUniform1i(uniforms.diffuseIsSRGB, diffuseNeedsNoDecode ? 1 : 0);
+            glUniform1i(uniforms.useDiffuse, targetMat->diffuseVisible ? 1 : 0);
+        } else if (submesh.defaultTexture != 0) {
+            glActiveTexture(GL_TEXTURE0);
+            glBindTexture(GL_TEXTURE_2D, submesh.defaultTexture);
+            glUniform1i(uniforms.diffuseIsSRGB, 1);
+            glUniform1i(uniforms.useDiffuse, 1);
+        } else {
+            glUniform1i(uniforms.useDiffuse, 0);
+        }
+
+        auto normalIt = targetMat->textures.find("normal");
+        if (normalIt != targetMat->textures.end() && normalIt->second != 0) {
+            glActiveTexture(GL_TEXTURE1);
+            glBindTexture(GL_TEXTURE_2D, normalIt->second);
+            const TextureFormatInfo normalInfo = GetTextureFormatInfo(normalIt->second);
+            glUniform1i(uniforms.normalMapMode, normalInfo.bc5 ? 1 : 0);
+            glUniform1i(uniforms.hasNormalMap, 1);
+            glUniform1i(uniforms.useNormal, useNormal && targetMat->normalVisible ? 1 : 0);
+        } else {
+            glUniform1i(uniforms.useNormal, 0);
+            glUniform1i(uniforms.hasNormalMap, 0);
+        }
+
+        auto glossIt = targetMat->textures.find("gloss");
+        if (glossIt != targetMat->textures.end() && glossIt->second != 0) {
+            glActiveTexture(GL_TEXTURE2);
+            glBindTexture(GL_TEXTURE_2D, glossIt->second);
+            glUniform1i(uniforms.useGloss, useGloss && targetMat->glossVisible ? 1 : 0);
+        } else {
+            glUniform1i(uniforms.useGloss, 0);
+        }
+
+        auto lumaIt = targetMat->textures.find("luma");
+        if (lumaIt != targetMat->textures.end() && lumaIt->second != 0) {
+            glActiveTexture(GL_TEXTURE3);
+            glBindTexture(GL_TEXTURE_2D, lumaIt->second);
+            glUniform1i(uniforms.useLuma, useLuma && targetMat->lumaVisible ? 1 : 0);
+        } else {
+            glUniform1i(uniforms.useLuma, 0);
+        }
+
+        auto bumpIt = targetMat->textures.find("bump");
+        if (bumpIt != targetMat->textures.end() && bumpIt->second != 0) {
+            glActiveTexture(GL_TEXTURE5);
+            glBindTexture(GL_TEXTURE_2D, bumpIt->second);
+            glUniform1i(uniforms.useBump, useBump && targetMat->bumpVisible ? 1 : 0);
+        } else {
+            glUniform1i(uniforms.useBump, 0);
+        }
+
+        auto detailIt = targetMat->textures.find("detail");
+        if (detailIt != targetMat->textures.end() && detailIt->second != 0) {
+            glActiveTexture(GL_TEXTURE6);
+            glBindTexture(GL_TEXTURE_2D, detailIt->second);
+            glUniform1i(uniforms.useDetail, targetMat->detailVisible ? 1 : 0);
+            float detailX = 1.0f, detailY = 1.0f;
+            std::istringstream ds(targetMat->detailScale);
+            if (!(ds >> detailX)) detailX = 1.0f;
+            if (!(ds >> detailY)) detailY = detailX;
+            glUniform2f(uniforms.detailScale, detailX, detailY);
+        } else {
+            glUniform1i(uniforms.useDetail, 0);
+        }
+
+        glUniform2f(uniforms.textureScale, std::max(0.1f, targetMat->textureScaleX), std::max(0.1f, targetMat->textureScaleY));
+    } else {
+        glUniform1f(uniforms.reflectScale, 0.0f);
+        glUniform1f(uniforms.smoothness, 0.5f);
+        glUniform1f(uniforms.reliefScale, 0.0f);
+        glUniform1f(uniforms.refractScale, 0.0f);
+        glUniform1f(uniforms.aberrationScale, 0.0f);
+
+        if (submesh.defaultTexture != 0) {
+            glActiveTexture(GL_TEXTURE0);
+            glBindTexture(GL_TEXTURE_2D, submesh.defaultTexture);
+            glUniform1i(uniforms.diffuseIsSRGB, 1);
+            glUniform1i(uniforms.useDiffuse, 1);
+        } else {
+            glUniform1i(uniforms.useDiffuse, 0);
+        }
+
+        glUniform1i(uniforms.useNormal, 0);
+        glUniform1i(uniforms.hasNormalMap, 0);
+        glUniform1i(uniforms.useGloss, 0);
+        glUniform1i(uniforms.useLuma, 0);
+        glUniform1i(uniforms.useBump, 0);
+        glUniform1i(uniforms.useDetail, 0);
+        glUniform2f(uniforms.textureScale, 1.0f, 1.0f);
+    }
+}
+
 int main() {
     if (!glfwInit()) return -1;
 
@@ -407,11 +714,14 @@ int main() {
     std::vector<std::string> matFiles;
     std::vector<std::string> defFiles;
     std::vector<std::string> ddsFiles;
+    std::vector<std::string> mdlFiles;
+    StudioModelData g_studioModel;
+    StudioMaterialCache studioMatCache;
     std::string currentFileName = "None";
     int currentMatIndex = 0;
     std::string currentDefFile = "scripts/materials.def";
     int currentPhysMatIndex = 0;
-    int shapeType = std::clamp(editorCfg.shapeType, 0, 6);
+    int shapeType = std::clamp(editorCfg.shapeType, 0, 7);
     int lightMode = editorCfg.lightMode;
     bool useNormal = editorCfg.useNormal;
     bool useGloss = editorCfg.useGloss;
@@ -436,9 +746,11 @@ int main() {
     auto refreshData = [&](std::string& currFile, int& currIndex) {
         ReleaseEditorUIPreview();
         releaseMaterials();
+        studioMatCache.clear();
         matFiles.clear();
         defFiles.clear();
         ddsFiles.clear();
+        mdlFiles.clear();
         physicalMaterials.clear();
         currentPhysMatIndex = 0;
         currentDefFile = "scripts/materials.def";
@@ -453,12 +765,13 @@ int main() {
                     std::error_code entryEc;
                     if (!it->is_regular_file(entryEc) || entryEc) continue;
                     const std::string extension = ToLower(it->path().extension().string());
-                    if (extension != ".mat" && extension != ".def") continue;
+                    if (extension != ".mat" && extension != ".def" && extension != ".mdl") continue;
                     std::error_code relEc;
                     const std::string relativePath = fs::relative(it->path(), gameRootPath, relEc).generic_string();
                     if (relEc) continue;
                     if (extension == ".mat") matFiles.push_back(relativePath);
-                    else defFiles.push_back(relativePath);
+                    else if (extension == ".def") defFiles.push_back(relativePath);
+                    else if (extension == ".mdl") mdlFiles.push_back(relativePath);
                 }
             } else {
                 for (fs::directory_iterator it(directory, fs::directory_options::skip_permission_denied, scanEc), end; it != end; it.increment(scanEc)) {
@@ -466,12 +779,13 @@ int main() {
                     std::error_code entryEc;
                     if (!it->is_regular_file(entryEc) || entryEc) continue;
                     const std::string extension = ToLower(it->path().extension().string());
-                    if (extension != ".mat" && extension != ".def") continue;
+                    if (extension != ".mat" && extension != ".def" && extension != ".mdl") continue;
                     std::error_code relEc;
                     const std::string relativePath = fs::relative(it->path(), gameRootPath, relEc).generic_string();
                     if (relEc) continue;
                     if (extension == ".mat") matFiles.push_back(relativePath);
-                    else defFiles.push_back(relativePath);
+                    else if (extension == ".def") defFiles.push_back(relativePath);
+                    else if (extension == ".mdl") mdlFiles.push_back(relativePath);
                 }
             }
         };
@@ -479,6 +793,7 @@ int main() {
         if (fs::exists(gameRootPath) && fs::is_directory(gameRootPath)) {
             scanScripts(gameRootPath, false);
             scanScripts(gameRootPath / "scripts", true);
+            scanScripts(gameRootPath / "models", true);
         }
 
         auto uniqueInsensitive = [](std::vector<std::string>& files) {
@@ -499,6 +814,7 @@ int main() {
         };
         uniqueInsensitive(matFiles);
         uniqueInsensitive(defFiles);
+        uniqueInsensitive(mdlFiles);
 
         ClearWadArchives();
         if (editorCfg.autoLoadWads) ScanAndLoadAllWads();
@@ -542,6 +858,10 @@ int main() {
     };
 
     refreshData(currentFileName, currentMatIndex);
+    if (!editorCfg.mdlPath.empty()) {
+        fs::path fullMdlPath = fs::path(editorCfg.mdlPath).is_absolute() ? fs::path(editorCfg.mdlPath) : (gameRootPath / editorCfg.mdlPath);
+        LoadStudioModel(fullMdlPath.string(), g_studioModel);
+    }
 
     GLuint shader = LoadShader();
     if (shader == 0) {
@@ -592,92 +912,6 @@ int main() {
     int previousTaaMaterial = -1;
     std::size_t taaSequence = 0;
 
-    struct ShaderUniforms {
-        GLint diffuseMap;
-        GLint normalMap;
-        GLint glossMap;
-        GLint lumaMap;
-        GLint bumpMap;
-        GLint detailMap;
-        GLint skybox;
-        GLint useSkybox;
-        GLint viewPos;
-        GLint lightPos;
-        GLint lightIntensity;
-        GLint lightColor;
-        GLint albedo;
-        GLint metallic;
-        GLint roughness;
-        GLint reflectScale;
-        GLint smoothness;
-        GLint glossIntensity;
-        GLint normalIntensity;
-        GLint lumaIntensity;
-        GLint bumpIntensity;
-        GLint detailIntensity;
-        GLint reliefScale;
-        GLint refractScale;
-        GLint aberrationScale;
-        GLint model;
-        GLint view;
-        GLint projection;
-        GLint useDiffuse;
-        GLint useDiffuseAlpha;
-        GLint useNormal;
-        GLint normalMapMode;
-        GLint hasNormalMap;
-        GLint diffuseIsSRGB;
-        GLint glossIsSRGB;
-        GLint useGloss;
-        GLint useLuma;
-        GLint useBump;
-        GLint useDetail;
-        GLint detailScale;
-        GLint textureScale;
-
-        explicit ShaderUniforms(GLuint program)
-            : diffuseMap(glGetUniformLocation(program, "diffuseMap")),
-              normalMap(glGetUniformLocation(program, "normalMap")),
-              glossMap(glGetUniformLocation(program, "glossMap")),
-              lumaMap(glGetUniformLocation(program, "lumaMap")),
-              bumpMap(glGetUniformLocation(program, "bumpMap")),
-              detailMap(glGetUniformLocation(program, "detailMap")),
-              skybox(glGetUniformLocation(program, "skybox")),
-              useSkybox(glGetUniformLocation(program, "useSkybox")),
-              viewPos(glGetUniformLocation(program, "viewPos")),
-              lightPos(glGetUniformLocation(program, "lightPos")),
-              lightIntensity(glGetUniformLocation(program, "lightIntensity")),
-              lightColor(glGetUniformLocation(program, "lightColor")),
-              albedo(glGetUniformLocation(program, "albedo")),
-              metallic(glGetUniformLocation(program, "metallic")),
-              roughness(glGetUniformLocation(program, "roughness")),
-              reflectScale(glGetUniformLocation(program, "reflectScale")),
-              smoothness(glGetUniformLocation(program, "smoothness")),
-              glossIntensity(glGetUniformLocation(program, "glossIntensity")),
-              normalIntensity(glGetUniformLocation(program, "normalIntensity")),
-              lumaIntensity(glGetUniformLocation(program, "lumaIntensity")),
-              bumpIntensity(glGetUniformLocation(program, "bumpIntensity")),
-              detailIntensity(glGetUniformLocation(program, "detailIntensity")),
-              reliefScale(glGetUniformLocation(program, "reliefScale")),
-              refractScale(glGetUniformLocation(program, "refractScale")),
-              aberrationScale(glGetUniformLocation(program, "aberrationScale")),
-              model(glGetUniformLocation(program, "model")),
-              view(glGetUniformLocation(program, "view")),
-              projection(glGetUniformLocation(program, "projection")),
-              useDiffuse(glGetUniformLocation(program, "useDiffuse")),
-              useDiffuseAlpha(glGetUniformLocation(program, "useDiffuseAlpha")),
-              useNormal(glGetUniformLocation(program, "useNormal")),
-              normalMapMode(glGetUniformLocation(program, "normalMapMode")),
-              hasNormalMap(glGetUniformLocation(program, "hasNormalMap")),
-              diffuseIsSRGB(glGetUniformLocation(program, "diffuseIsSRGB")),
-              glossIsSRGB(glGetUniformLocation(program, "glossIsSRGB")),
-              useGloss(glGetUniformLocation(program, "useGloss")),
-              useLuma(glGetUniformLocation(program, "useLuma")),
-              useBump(glGetUniformLocation(program, "useBump")),
-              useDetail(glGetUniformLocation(program, "useDetail")),
-              detailScale(glGetUniformLocation(program, "detailScale")),
-              textureScale(glGetUniformLocation(program, "textureScale")) {}
-    };
     const ShaderUniforms uniforms(shader);
 
     glEnable(GL_DEPTH_TEST);
@@ -800,7 +1034,7 @@ int main() {
         glfwGetWindowSize(window, &window_w, &window_h);
         glfwGetFramebufferSize(window, &framebuffer_w, &framebuffer_h);
 
-        DrawEditorUI(window_w, window_h, editorCfg, materials, physicalMaterials, matFiles, defFiles, ddsFiles, currentFileName, currentMatIndex,
+        DrawEditorUI(window_w, window_h, editorCfg, materials, physicalMaterials, matFiles, defFiles, ddsFiles, mdlFiles, g_studioModel, currentFileName, currentMatIndex,
                      currentDefFile, currentPhysMatIndex, shapeType, modelVisible, lightMode, useNormal, useGloss, useLuma, useBump,
                      lightIntensity, glossIntensity, normalIntensity, lumaIntensity, bumpIntensity, detailIntensity,
                      lightColor, skyboxTexture, refreshData);
@@ -837,6 +1071,10 @@ int main() {
         const double currentFrameTime = glfwGetTime();
         const float frameDelta = static_cast<float>(std::min(currentFrameTime - previousFrameTime, 0.1));
         previousFrameTime = currentFrameTime;
+
+        if (shapeType == 7 && g_studioModel.loaded) {
+            g_studioModel.updateAnimation(frameDelta);
+        }
 
         if (flightMode) {
             double currX = 0.0, currY = 0.0;
@@ -1118,6 +1356,26 @@ int main() {
                 glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(sphere.indices.size()), GL_UNSIGNED_INT, nullptr);
             } else if (shapeType >= 2 && shapeType <= 6) {
                 customMeshes[static_cast<std::size_t>(shapeType - 2)].draw();
+            } else if (shapeType == 7 && g_studioModel.loaded) {
+                glm::mat4 mdlModelMat(1.0f);
+                if (editorCfg.mdlAutoCenter && g_studioModel.maxDimension > 0.0001f) {
+                    const float scale = (2.0f / g_studioModel.maxDimension) * editorCfg.mdlScale;
+                    mdlModelMat = glm::scale(mdlModelMat, glm::vec3(scale));
+                    mdlModelMat = glm::translate(mdlModelMat, -g_studioModel.center);
+                } else {
+                    mdlModelMat = glm::scale(mdlModelMat, glm::vec3(editorCfg.mdlScale));
+                }
+                glUniformMatrix4fv(uniforms.model, 1, GL_FALSE, glm::value_ptr(mdlModelMat));
+
+                if (editorCfg.mdlMaterialMode == 1) {
+                    studioMatCache.syncForModel(g_studioModel, matFiles, editorCfg.autoAssignMaterialTextures);
+                }
+                for (std::size_t sIdx = 0; sIdx < g_studioModel.submeshes.size(); ++sIdx) {
+                    const auto& submesh = g_studioModel.submeshes[sIdx];
+                    if (!submesh.active) continue;
+                    BindMaterialForStudioMesh(submesh, static_cast<int>(sIdx), editorCfg, currentMatIndex, materials, studioMatCache, uniforms, useNormal, useGloss, useLuma, useBump);
+                    submesh.draw();
+                }
             }
         }
 
@@ -1174,7 +1432,9 @@ int main() {
 
     ReleaseEditorUIPreview();
     for (auto& material : materials) material.releaseTextures();
+    studioMatCache.clear();
     for (auto& mesh : customMeshes) mesh.release();
+    g_studioModel.release();
     if (skyboxTexture != 0) glDeleteTextures(1, &skyboxTexture);
     if (skyboxShader != 0) glDeleteProgram(skyboxShader);
     if (shader != 0) glDeleteProgram(shader);

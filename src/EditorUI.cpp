@@ -373,6 +373,7 @@ struct BrowserEntry {
     bool dds = false;
     bool mat = false;
     bool def = false;
+    bool mdl = false;
 };
 
 struct FolderCache {
@@ -615,18 +616,19 @@ void PopulateBrowserFolder(const fs::path& dir) {
         std::error_code typeEc;
         if (it->is_directory(typeEc) && !typeEc) {
             const std::size_t index = g_browserEntries.size();
-            g_browserEntries.push_back({path, fs::relative(path, gameRootPath, ec).generic_string(), true, false, false, false, false});
+            g_browserEntries.push_back({path, fs::relative(path, gameRootPath, ec).generic_string(), true, false, false, false, false, false});
             ec.clear();
             cache.children.push_back(&g_browserEntries[index]);
         } else if (it->is_regular_file(typeEc) && !typeEc) {
             const bool wad = IsExtension(path, ".wad");
             const bool dds = IsExtension(path, ".dds");
             const bool def = IsExtension(path, ".def");
-            if (wad || dds || def) {
+            const bool mdl = IsExtension(path, ".mdl");
+            if (wad || dds || def || mdl) {
                 const std::size_t index = g_browserEntries.size();
                 const std::string relative = fs::relative(path, gameRootPath, ec).generic_string();
                 ec.clear();
-                g_browserEntries.push_back({path, relative, false, wad, dds, false, def});
+                g_browserEntries.push_back({path, relative, false, wad, dds, false, def, mdl});
                 cache.children.push_back(&g_browserEntries[index]);
             }
         }
@@ -933,6 +935,19 @@ void SelectDef(const std::string& path, std::vector<PhysicalMaterialEntry>& phys
     if (currentPhysMatIndex >= 0) physicalMaterials[currentPhysMatIndex].updateBuffers();
 }
 
+static StudioModelData* g_currentStudioModel = nullptr;
+static int* g_currentShapeType = nullptr;
+static EditorConfig* g_currentEditorCfg = nullptr;
+
+void SelectMdl(const std::string& path) {
+    if (!g_currentStudioModel || !g_currentEditorCfg || !g_currentShapeType) return;
+    const fs::path fullPath = fs::path(path).is_absolute() ? fs::path(path) : (gameRootPath / path);
+    if (LoadStudioModel(fullPath.string(), *g_currentStudioModel)) {
+        g_currentEditorCfg->mdlPath = path;
+        *g_currentShapeType = 7;
+        SaveConfig(*g_currentEditorCfg);
+    }
+}
 void ReloadMaterialsPreserveSelection(const std::string& path, std::vector<Material>& materials,
                                       int& currentMatIndex, bool autoAssignTextures) {
     const std::string selectedName = currentMatIndex >= 0 && static_cast<size_t>(currentMatIndex) < materials.size() ? materials[currentMatIndex].name : std::string();
@@ -1114,7 +1129,7 @@ bool FolderContainsTexture(const fs::path& dir) {
         std::error_code typeEc;
         if (!it->is_regular_file(typeEc) || typeEc) continue;
         const fs::path path = it->path();
-        if (IsExtension(path, ".dds") || IsExtension(path, ".wad") || IsExtension(path, ".png") || IsExtension(path, ".tga")) {
+        if (IsExtension(path, ".dds") || IsExtension(path, ".wad") || IsExtension(path, ".png") || IsExtension(path, ".tga") || IsExtension(path, ".def") || IsExtension(path, ".mdl")) {
             found = true;
             break;
         }
@@ -1146,11 +1161,12 @@ void BuildSearchIndex() {
         const bool wad = IsExtension(path, ".wad");
         const bool dds = IsExtension(path, ".dds");
         const bool def = IsExtension(path, ".def");
-        if (!wad && !dds && !def) continue;
+        const bool mdl = IsExtension(path, ".mdl");
+        if (!wad && !dds && !def && !mdl) continue;
         std::error_code relEc;
         const std::string relative = fs::relative(path, gameRootPath, relEc).generic_string();
         if (relEc) continue;
-        g_searchEntries.push_back({path, relative, false, wad, dds, false, def});
+        g_searchEntries.push_back({path, relative, false, wad, dds, false, def, mdl});
     }
 }
 
@@ -1197,8 +1213,8 @@ void DrawSearchResults(const std::string& filter, EditorConfig& cfg, std::vector
                     }
                     continue;
                 }
-                const std::string prefix = entry.dds ? "DDS  " : "DEF  ";
-                g_cachedSearchResults.push_back({prefix + entry.relative, entry.relative, entry.dds ? 2 : 3});
+                const std::string prefix = entry.dds ? "DDS  " : (entry.mdl ? "MDL  " : "DEF  ");
+                g_cachedSearchResults.push_back({prefix + entry.relative, entry.relative, entry.dds ? 2 : (entry.mdl ? 4 : 3)});
             }
         }
     }
@@ -1231,9 +1247,13 @@ void DrawSearchResults(const std::string& filter, EditorConfig& cfg, std::vector
             ImGui::EndGroup();
             ImGui::PopStyleVar();
             ImGui::PopID();
-        } else {
+        } else if (result.kind == 3) {
             if (DrawBrowserSelectable((result.label + "##SEARCHDEF:" + result.reference).c_str(), currentDefFile == result.reference)) {
                 SelectDef(result.reference, physicalMaterials, currentPhysMatIndex, currentDefFile);
+            }
+        } else if (result.kind == 4) {
+            if (DrawBrowserSelectable((result.label + "##SEARCHMDL:" + result.reference).c_str(), cfg.mdlPath == result.reference)) {
+                SelectMdl(result.reference);
             }
         }
     }
@@ -1315,6 +1335,11 @@ void DrawDirectory(const fs::path& dir, const std::string& filter, EditorConfig&
             const std::string label = std::string(Tr("DEF")) + "  " + entry->path.filename().string() + "##" + entry->relative;
             ImGui::Indent(4.0f);
             if (DrawBrowserSelectable(label.c_str(), currentDefFile == entry->relative)) SelectDef(entry->relative, physicalMaterials, currentPhysMatIndex, currentDefFile);
+            ImGui::Unindent(4.0f);
+        } else if (entry->mdl) {
+            const std::string label = "MDL  " + entry->path.filename().string() + "##" + entry->relative;
+            ImGui::Indent(4.0f);
+            if (DrawBrowserSelectable(label.c_str(), cfg.mdlPath == entry->relative)) SelectMdl(entry->relative);
             ImGui::Unindent(4.0f);
         }
     }
@@ -2526,6 +2551,8 @@ void DrawEditorPanels(
     std::vector<Material>& materials,
     std::vector<PhysicalMaterialEntry>& physicalMaterials,
     std::vector<std::string>& matFiles,
+    std::vector<std::string>& mdlFiles,
+    StudioModelData& studioModel,
     std::string& currentFileName,
     int& currentMatIndex,
     std::string& currentDefFile,
@@ -2737,12 +2764,160 @@ void DrawEditorPanels(
                 }
             }
             ImGui::Separator();
+            DrawCheckbox("Show Model", &modelVisible);
             const char* modelShapeItems[] = {
                 Tr("Cube"), Tr("Sphere"), Tr("Plane"), Tr("Cylinder"),
-                Tr("Cone"), Tr("Torus"), Tr("Newell Teapot")
+                Tr("Cone"), Tr("Torus"), Tr("Newell Teapot"), Tr("Studio Model (.mdl)")
             };
             ImGui::SetNextItemWidth(-1.0f);
             ImGui::Combo(Tr("Model Shape"), &shapeType, modelShapeItems, static_cast<int>(std::size(modelShapeItems)));
+            if (shapeType == 7) {
+                if (ImGui::Button("Reload")) {
+                    if (!editorCfg.mdlPath.empty()) {
+                        SelectMdl(editorCfg.mdlPath);
+                    }
+                }
+                if (!mdlFiles.empty()) {
+                    std::string currentMdlDisplay = editorCfg.mdlPath.empty() ? "Select Model..." : fs::path(editorCfg.mdlPath).filename().string();
+                    if (ImGui::BeginCombo("Project Models", currentMdlDisplay.c_str())) {
+                        for (const auto& mf : mdlFiles) {
+                            const bool isSel = (editorCfg.mdlPath == mf);
+                            if (ImGui::Selectable(mf.c_str(), isSel)) {
+                                SelectMdl(mf);
+                            }
+                            if (isSel) ImGui::SetItemDefaultFocus();
+                        }
+                        ImGui::EndCombo();
+                    }
+                }
+                if (studioModel.loaded) {
+                    ImGui::TextDisabled("Model: %s (%d submeshes, %d tris, %d seqs)", studioModel.name.c_str(),
+                                        static_cast<int>(studioModel.submeshes.size()), studioModel.totalTriangles,
+                                        static_cast<int>(studioModel.sequences.size()));
+
+                    // Animation Controls
+                    if (!studioModel.sequences.empty()) {
+                        ImGui::Spacing();
+                        ImGui::Separator();
+                        ImGui::TextColored(ImGui::GetStyle().Colors[ImGuiCol_HeaderActive], "Animation");
+
+                        const char* currentSeqName = (studioModel.currentSequence >= 0 && studioModel.currentSequence < static_cast<int>(studioModel.sequences.size()))
+                            ? studioModel.sequences[studioModel.currentSequence].name.c_str() : "None";
+                        if (ImGui::BeginCombo("Sequence", currentSeqName)) {
+                            for (int sIdx = 0; sIdx < static_cast<int>(studioModel.sequences.size()); ++sIdx) {
+                                const auto& seq = studioModel.sequences[sIdx];
+                                std::string itemText = std::to_string(sIdx) + ": " + seq.name + " (" + std::to_string(seq.numFrames) + " frames, " + std::to_string(static_cast<int>(seq.fps)) + " fps)";
+                                const bool isSel = (studioModel.currentSequence == sIdx);
+                                if (ImGui::Selectable(itemText.c_str(), isSel)) {
+                                    studioModel.setSequence(sIdx);
+                                }
+                                if (isSel) ImGui::SetItemDefaultFocus();
+                            }
+                            ImGui::EndCombo();
+                        }
+
+                        const auto& curSeq = studioModel.sequences[studioModel.currentSequence];
+                        const int maxFrames = std::max(1, curSeq.numFrames);
+
+                        if (ImGui::Button(studioModel.isPlaying ? "Pause##anim" : "Play##anim")) {
+                            studioModel.isPlaying = !studioModel.isPlaying;
+                        }
+                        ImGui::SameLine();
+                        if (ImGui::Button("Stop##anim")) {
+                            studioModel.isPlaying = false;
+                            studioModel.currentFrame = 0.0f;
+                            studioModel.applyPose(studioModel.currentSequence, 0.0f);
+                        }
+                        ImGui::SameLine();
+                        DrawCheckbox("Loop", &studioModel.isLooping);
+
+                        int curFrameInt = static_cast<int>(studioModel.currentFrame);
+                        if (ImGui::SliderInt("Frame", &curFrameInt, 0, maxFrames - 1)) {
+                            studioModel.currentFrame = static_cast<float>(curFrameInt);
+                            studioModel.applyPose(studioModel.currentSequence, studioModel.currentFrame);
+                        }
+                        ShowTooltip("Current animation keyframe (drag to scrub).");
+
+                        ImGui::SliderFloat("Speed", &studioModel.playbackSpeed, 0.1f, 3.0f, "%.2fx");
+                        ImGui::Separator();
+                    }
+
+                    // Bodygroups Controls
+                    if (!studioModel.bodyparts.empty()) {
+                        bool hasMultiple = false;
+                        for (const auto& bp : studioModel.bodyparts) {
+                            if (bp.submodels.size() > 1) {
+                                hasMultiple = true;
+                                break;
+                            }
+                        }
+                        if (hasMultiple) {
+                            ImGui::Spacing();
+                            ImGui::Separator();
+                            ImGui::TextColored(ImGui::GetStyle().Colors[ImGuiCol_HeaderActive], "Bodygroups");
+
+                            for (int bpIdx = 0; bpIdx < static_cast<int>(studioModel.bodyparts.size()); ++bpIdx) {
+                                auto& bp = studioModel.bodyparts[bpIdx];
+                                if (bp.submodels.size() <= 1) continue;
+
+                                const char* curSubmodelName = (bp.currentSubmodel >= 0 && bp.currentSubmodel < static_cast<int>(bp.submodels.size()))
+                                    ? bp.submodels[bp.currentSubmodel].name.c_str() : "None";
+
+                                std::string comboLabel = bp.name + "##bg_" + std::to_string(bpIdx);
+                                if (ImGui::BeginCombo(comboLabel.c_str(), curSubmodelName)) {
+                                    for (int smIdx = 0; smIdx < static_cast<int>(bp.submodels.size()); ++smIdx) {
+                                        const auto& submodel = bp.submodels[smIdx];
+                                        const bool isSel = (bp.currentSubmodel == smIdx);
+                                        std::string itemText = std::to_string(smIdx) + ": " + submodel.name;
+                                        if (submodel.submeshIndices.empty()) itemText += " (None)";
+                                        if (ImGui::Selectable(itemText.c_str(), isSel)) {
+                                            studioModel.setBodygroup(bpIdx, smIdx);
+                                        }
+                                        if (isSel) ImGui::SetItemDefaultFocus();
+                                    }
+                                    ImGui::EndCombo();
+                                }
+                            }
+                            ImGui::Separator();
+                        }
+                    }
+
+                    ImGui::Combo("Material Mode", &editorCfg.mdlMaterialMode, "All Meshes (Current .mat)\0Auto Match by Texture Name\0Selected Mesh Only\0");
+                    if (editorCfg.mdlMaterialMode == 2 && !studioModel.submeshes.empty()) {
+                        if (editorCfg.mdlSelectedMesh < 0 || editorCfg.mdlSelectedMesh >= static_cast<int>(studioModel.submeshes.size()) || !studioModel.submeshes[editorCfg.mdlSelectedMesh].active) {
+                            for (int i = 0; i < static_cast<int>(studioModel.submeshes.size()); ++i) {
+                                if (studioModel.submeshes[i].active) {
+                                    editorCfg.mdlSelectedMesh = i;
+                                    break;
+                                }
+                            }
+                        }
+
+                        std::string curMeshLabel = "Mesh " + std::to_string(editorCfg.mdlSelectedMesh);
+                        if (editorCfg.mdlSelectedMesh >= 0 && editorCfg.mdlSelectedMesh < static_cast<int>(studioModel.submeshes.size())) {
+                            const auto& sm = studioModel.submeshes[editorCfg.mdlSelectedMesh];
+                            curMeshLabel = sm.textureName + " [" + sm.bodypartName + ": " + sm.modelName + "] (" + std::to_string(sm.numTris) + " tris)";
+                        }
+                        if (ImGui::BeginCombo("Select Mesh", curMeshLabel.c_str())) {
+                            for (int smIdx = 0; smIdx < static_cast<int>(studioModel.submeshes.size()); ++smIdx) {
+                                const auto& sm = studioModel.submeshes[smIdx];
+                                if (!sm.active) continue;
+                                std::string smName = std::to_string(smIdx) + ": " + sm.textureName + " [" + sm.bodypartName + ": " + sm.modelName + "] (" + std::to_string(sm.numTris) + " tris)";
+                                const bool isSel = (editorCfg.mdlSelectedMesh == smIdx);
+                                if (ImGui::Selectable(smName.c_str(), isSel)) {
+                                    editorCfg.mdlSelectedMesh = smIdx;
+                                }
+                                if (isSel) ImGui::SetItemDefaultFocus();
+                            }
+                            ImGui::EndCombo();
+                        }
+                    }
+                    DrawCheckbox("Auto-Center & Fit", &editorCfg.mdlAutoCenter);
+                    ImGui::SliderFloat("Scale", &editorCfg.mdlScale, 0.1f, 5.0f);
+                } else {
+                    ImGui::TextDisabled("No .mdl model loaded");
+                }
+            }
             ImGui::EndChild();
             ImGui::PopStyleVar(2);
 
@@ -2891,6 +3066,8 @@ void DrawEditorUI(
     std::vector<std::string>& matFiles,
     std::vector<std::string>& defFiles,
     std::vector<std::string>& ddsFiles,
+    std::vector<std::string>& mdlFiles,
+    StudioModelData& studioModel,
     std::string& currentFileName,
     int& currentMatIndex,
     std::string& currentDefFile,
@@ -2912,6 +3089,9 @@ void DrawEditorUI(
     GLuint& skyboxTexture,
     std::function<void(std::string&, int&)> refreshDataFunc
 ) {
+    g_currentStudioModel = &studioModel;
+    g_currentShapeType = &shapeType;
+    g_currentEditorCfg = &editorCfg;
     static std::string appliedTheme;
     if (appliedTheme != editorCfg.themeName) {
         ApplyTheme(editorCfg);
@@ -3166,7 +3346,7 @@ void DrawEditorUI(
 
     if (g_showMaterialEditor) {
         ImGui::BeginChild(Tr("##EditorPanels"), ImVec2(0.0f, 0.0f), true, ImGuiWindowFlags_None);
-        DrawEditorPanels(display_w, display_h, editorCfg, materials, physicalMaterials, matFiles,
+        DrawEditorPanels(display_w, display_h, editorCfg, materials, physicalMaterials, matFiles, mdlFiles, studioModel,
                             currentFileName, currentMatIndex, currentDefFile, currentPhysMatIndex,
                             shapeType, modelVisible, lightMode, useNormal, useGloss, useLuma, useBump,
                             lightIntensity, glossIntensity, normalIntensity, lumaIntensity, bumpIntensity, detailIntensity,

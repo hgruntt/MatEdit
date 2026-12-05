@@ -96,6 +96,7 @@ add_executable(MaterialEditor
     src/Skybox.cpp
     src/PostProcess.cpp
     src/Contributors.cpp
+    src/StudioModel.cpp
     src/I18n.cpp
     src/main.cpp
     "${EMBEDDED_FONT_SOURCE}"
@@ -135,6 +136,7 @@ if(WIN32)
         shell32
         imm32
         winhttp
+        comdlg32
     )
 elseif(UNIX)
     target_link_libraries(MaterialEditor PRIVATE
