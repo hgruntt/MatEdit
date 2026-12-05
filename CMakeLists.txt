@@ -77,6 +77,7 @@ add_executable(MaterialEditor
     src/Skybox.cpp
     src/PostProcess.cpp
     src/Contributors.cpp
+    src/StudioModel.cpp
     src/main.cpp
 )
 
@@ -114,6 +115,7 @@ if(WIN32)
         shell32
         imm32
         winhttp
+        comdlg32
     )
 elseif(UNIX)
     target_link_libraries(MaterialEditor PRIVATE

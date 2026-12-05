@@ -1,6 +1,7 @@
 #pragma once
 #include "MaterialSystem.h"
 #include "Config.h"
+#include "StudioModel.h"
 #include <vector>
 #include <functional>
 struct GLFWwindow;
@@ -23,6 +24,8 @@ void DrawEditorUI(
     std::vector<std::string>& matFiles,
     std::vector<std::string>& defFiles,
     std::vector<std::string>& ddsFiles,
+    std::vector<std::string>& mdlFiles,
+    StudioModelData& studioModel,
     std::string& currentFileName,
     int& currentMatIndex,
     std::string& currentDefFile,

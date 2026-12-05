@@ -92,6 +92,11 @@ void ParseOptionalConfig(EditorConfig& cfg, const std::string& line) {
     else if (line.rfind("CUSTOM_THEME_TABLE_BORDER=", 0) == 0) std::sscanf(line.substr(26).c_str(), "%f %f %f %f", cfg.customThemeTableBorder, cfg.customThemeTableBorder + 1, cfg.customThemeTableBorder + 2, cfg.customThemeTableBorder + 3);
     else if (line.rfind("CUSTOM_THEME_TABLE_ROW=", 0) == 0) std::sscanf(line.substr(23).c_str(), "%f %f %f %f", cfg.customThemeTableRow, cfg.customThemeTableRow + 1, cfg.customThemeTableRow + 2, cfg.customThemeTableRow + 3);
     else if (line.rfind("CUSTOM_THEME_TABLE_ROW_ALT=", 0) == 0) std::sscanf(line.substr(27).c_str(), "%f %f %f %f", cfg.customThemeTableRowAlt, cfg.customThemeTableRowAlt + 1, cfg.customThemeTableRowAlt + 2, cfg.customThemeTableRowAlt + 3);
+    else if (line.rfind("MDL_PATH=", 0) == 0) cfg.mdlPath = line.substr(9);
+    else if (line.rfind("MDL_MATERIAL_MODE=", 0) == 0) { try { cfg.mdlMaterialMode = std::stoi(line.substr(18)); } catch (...) {} }
+    else if (line.rfind("MDL_SELECTED_MESH=", 0) == 0) { try { cfg.mdlSelectedMesh = std::stoi(line.substr(18)); } catch (...) {} }
+    else if (line.rfind("MDL_SCALE=", 0) == 0) { try { cfg.mdlScale = std::stof(line.substr(10)); } catch (...) {} }
+    else if (line.rfind("MDL_AUTO_CENTER=", 0) == 0) cfg.mdlAutoCenter = line.substr(16) != "0";
     else if (line.rfind("CUSTOM_THEME_PLOT=", 0) == 0) std::sscanf(line.substr(18).c_str(), "%f %f %f %f", cfg.customThemePlot, cfg.customThemePlot + 1, cfg.customThemePlot + 2, cfg.customThemePlot + 3);
     else if (line.rfind("CUSTOM_THEME_PLOT_HOVERED=", 0) == 0) std::sscanf(line.substr(26).c_str(), "%f %f %f %f", cfg.customThemePlotHovered, cfg.customThemePlotHovered + 1, cfg.customThemePlotHovered + 2, cfg.customThemePlotHovered + 3);
     else if (line.rfind("CUSTOM_THEME_VIEWPORT_BG=", 0) == 0) std::sscanf(line.substr(25).c_str(), "%f %f %f", cfg.customThemeViewportBg, cfg.customThemeViewportBg + 1, cfg.customThemeViewportBg + 2);
@@ -188,6 +193,11 @@ void SaveConfig(const EditorConfig& cfg) {
     file << "TAA=" << (cfg.taaEnabled ? "1" : "0") << "\n";
     file << "MSAA=" << (cfg.msaaEnabled ? "1" : "0") << "\n";
     file << "MSAA_SAMPLES=" << cfg.msaaSamples << "\n";
+    file << "MDL_PATH=" << cfg.mdlPath << "\n";
+    file << "MDL_MATERIAL_MODE=" << cfg.mdlMaterialMode << "\n";
+    file << "MDL_SELECTED_MESH=" << cfg.mdlSelectedMesh << "\n";
+    file << "MDL_SCALE=" << cfg.mdlScale << "\n";
+    file << "MDL_AUTO_CENTER=" << (cfg.mdlAutoCenter ? "1" : "0") << "\n";
     file << "KEY_TOGGLE_PANELS=" << cfg.keyTogglePanels << "\n";
     file << "KEY_FREECAM=" << cfg.keyFreeCam << "\n";
     file << "KEY_SETTINGS=" << cfg.keyOpenSettings << "\n";
