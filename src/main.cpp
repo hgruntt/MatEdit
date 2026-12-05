@@ -18,6 +18,7 @@
 #include <glm/gtc/type_ptr.hpp>
 
 #include "Config.h"
+#include "I18n.h"
 #include "MaterialSystem.h"
 #include "Shader.h"
 #include "PostProcess.h"
@@ -36,6 +37,8 @@ static std::string ToLower(std::string value) {
 #include "imgui.h"
 #include "imgui_impl_glfw.h"
 #include "imgui_impl_opengl3.h"
+
+ImFont* AddEmbeddedUiFont(float size);
 
 struct MeshData {
     std::vector<float> vertices;
@@ -302,8 +305,8 @@ static void DestroyViewportFramebuffer(ViewportFramebuffer& target) {
 static bool EnsureViewportFramebuffer(ViewportFramebuffer& target, int width, int height, int requestedSamples) {
     width = std::max(1, width);
     height = std::max(1, height);
-    GLint maxSamples = 1;
-    glGetIntegerv(GL_MAX_SAMPLES, &maxSamples);
+    static GLint maxSamples = 0;
+    if (maxSamples == 0) glGetIntegerv(GL_MAX_SAMPLES, &maxSamples);
     const int samples = std::clamp(requestedSamples, 1, std::max(1, maxSamples));
     if (target.fbo != 0 && target.width == width && target.height == height && target.samples == samples) return true;
     DestroyViewportFramebuffer(target);
@@ -364,78 +367,91 @@ static bool EnsureViewportFramebuffer(ViewportFramebuffer& target, int width, in
 }
 
 struct ShaderUniforms {
-        GLint diffuseMap;
-        GLint normalMap;
-        GLint glossMap;
-        GLint lumaMap;
-        GLint bumpMap;
-        GLint detailMap;
-        GLint skybox;
-        GLint useSkybox;
-        GLint viewPos;
-        GLint lightPos;
-        GLint lightIntensity;
-        GLint lightColor;
-        GLint albedo;
-        GLint metallic;
-        GLint roughness;
-        GLint reflectScale;
-        GLint smoothness;
-        GLint reliefScale;
-        GLint refractScale;
-        GLint aberrationScale;
-        GLint model;
-        GLint view;
-        GLint projection;
-        GLint useDiffuse;
-        GLint useNormal;
-        GLint normalMapMode;
-        GLint hasNormalMap;
-        GLint diffuseIsSRGB;
-        GLint useGloss;
-        GLint useLuma;
-        GLint useBump;
-        GLint useDetail;
-        GLint detailScale;
-        GLint textureScale;
+    GLint diffuseMap;
+    GLint normalMap;
+    GLint glossMap;
+    GLint lumaMap;
+    GLint bumpMap;
+    GLint detailMap;
+    GLint skybox;
+    GLint useSkybox;
+    GLint viewPos;
+    GLint lightPos;
+    GLint lightIntensity;
+    GLint lightColor;
+    GLint albedo;
+    GLint metallic;
+    GLint roughness;
+    GLint reflectScale;
+    GLint smoothness;
+    GLint glossIntensity;
+    GLint normalIntensity;
+    GLint lumaIntensity;
+    GLint bumpIntensity;
+    GLint detailIntensity;
+    GLint reliefScale;
+    GLint refractScale;
+    GLint aberrationScale;
+    GLint model;
+    GLint view;
+    GLint projection;
+    GLint useDiffuse;
+    GLint useDiffuseAlpha;
+    GLint useNormal;
+    GLint normalMapMode;
+    GLint hasNormalMap;
+    GLint diffuseIsSRGB;
+    GLint glossIsSRGB;
+    GLint useGloss;
+    GLint useLuma;
+    GLint useBump;
+    GLint useDetail;
+    GLint detailScale;
+    GLint textureScale;
 
-        explicit ShaderUniforms(GLuint program)
-            : diffuseMap(glGetUniformLocation(program, "diffuseMap")),
-              normalMap(glGetUniformLocation(program, "normalMap")),
-              glossMap(glGetUniformLocation(program, "glossMap")),
-              lumaMap(glGetUniformLocation(program, "lumaMap")),
-              bumpMap(glGetUniformLocation(program, "bumpMap")),
-              detailMap(glGetUniformLocation(program, "detailMap")),
-              skybox(glGetUniformLocation(program, "skybox")),
-              useSkybox(glGetUniformLocation(program, "useSkybox")),
-              viewPos(glGetUniformLocation(program, "viewPos")),
-              lightPos(glGetUniformLocation(program, "lightPos")),
-              lightIntensity(glGetUniformLocation(program, "lightIntensity")),
-              lightColor(glGetUniformLocation(program, "lightColor")),
-              albedo(glGetUniformLocation(program, "albedo")),
-              metallic(glGetUniformLocation(program, "metallic")),
-              roughness(glGetUniformLocation(program, "roughness")),
-              reflectScale(glGetUniformLocation(program, "reflectScale")),
-              smoothness(glGetUniformLocation(program, "smoothness")),
-              reliefScale(glGetUniformLocation(program, "reliefScale")),
-              refractScale(glGetUniformLocation(program, "refractScale")),
-              aberrationScale(glGetUniformLocation(program, "aberrationScale")),
-              model(glGetUniformLocation(program, "model")),
-              view(glGetUniformLocation(program, "view")),
-              projection(glGetUniformLocation(program, "projection")),
-              useDiffuse(glGetUniformLocation(program, "useDiffuse")),
-              useNormal(glGetUniformLocation(program, "useNormal")),
-              normalMapMode(glGetUniformLocation(program, "normalMapMode")),
-              hasNormalMap(glGetUniformLocation(program, "hasNormalMap")),
-              diffuseIsSRGB(glGetUniformLocation(program, "diffuseIsSRGB")),
-              useGloss(glGetUniformLocation(program, "useGloss")),
-              useLuma(glGetUniformLocation(program, "useLuma")),
-              useBump(glGetUniformLocation(program, "useBump")),
-              useDetail(glGetUniformLocation(program, "useDetail")),
-              detailScale(glGetUniformLocation(program, "detailScale")),
-              textureScale(glGetUniformLocation(program, "textureScale")) {}
-    };
-
+    explicit ShaderUniforms(GLuint program)
+        : diffuseMap(glGetUniformLocation(program, "diffuseMap")),
+          normalMap(glGetUniformLocation(program, "normalMap")),
+          glossMap(glGetUniformLocation(program, "glossMap")),
+          lumaMap(glGetUniformLocation(program, "lumaMap")),
+          bumpMap(glGetUniformLocation(program, "bumpMap")),
+          detailMap(glGetUniformLocation(program, "detailMap")),
+          skybox(glGetUniformLocation(program, "skybox")),
+          useSkybox(glGetUniformLocation(program, "useSkybox")),
+          viewPos(glGetUniformLocation(program, "viewPos")),
+          lightPos(glGetUniformLocation(program, "lightPos")),
+          lightIntensity(glGetUniformLocation(program, "lightIntensity")),
+          lightColor(glGetUniformLocation(program, "lightColor")),
+          albedo(glGetUniformLocation(program, "albedo")),
+          metallic(glGetUniformLocation(program, "metallic")),
+          roughness(glGetUniformLocation(program, "roughness")),
+          reflectScale(glGetUniformLocation(program, "reflectScale")),
+          smoothness(glGetUniformLocation(program, "smoothness")),
+          glossIntensity(glGetUniformLocation(program, "glossIntensity")),
+          normalIntensity(glGetUniformLocation(program, "normalIntensity")),
+          lumaIntensity(glGetUniformLocation(program, "lumaIntensity")),
+          bumpIntensity(glGetUniformLocation(program, "bumpIntensity")),
+          detailIntensity(glGetUniformLocation(program, "detailIntensity")),
+          reliefScale(glGetUniformLocation(program, "reliefScale")),
+          refractScale(glGetUniformLocation(program, "refractScale")),
+          aberrationScale(glGetUniformLocation(program, "aberrationScale")),
+          model(glGetUniformLocation(program, "model")),
+          view(glGetUniformLocation(program, "view")),
+          projection(glGetUniformLocation(program, "projection")),
+          useDiffuse(glGetUniformLocation(program, "useDiffuse")),
+          useDiffuseAlpha(glGetUniformLocation(program, "useDiffuseAlpha")),
+          useNormal(glGetUniformLocation(program, "useNormal")),
+          normalMapMode(glGetUniformLocation(program, "normalMapMode")),
+          hasNormalMap(glGetUniformLocation(program, "hasNormalMap")),
+          diffuseIsSRGB(glGetUniformLocation(program, "diffuseIsSRGB")),
+          glossIsSRGB(glGetUniformLocation(program, "glossIsSRGB")),
+          useGloss(glGetUniformLocation(program, "useGloss")),
+          useLuma(glGetUniformLocation(program, "useLuma")),
+          useBump(glGetUniformLocation(program, "useBump")),
+          useDetail(glGetUniformLocation(program, "useDetail")),
+          detailScale(glGetUniformLocation(program, "detailScale")),
+          textureScale(glGetUniformLocation(program, "textureScale")) {}
+};
 
 static void BindMaterialForStudioMesh(
     const StudioSubmeshGPU& submesh,
@@ -587,6 +603,7 @@ int main() {
 
     EditorConfig editorCfg;
     LoadConfig(editorCfg);
+    SetLanguage(editorCfg.language);
     if (editorCfg.taaEnabled) {
         editorCfg.fxaaEnabled = false;
         editorCfg.msaaEnabled = false;
@@ -608,12 +625,13 @@ int main() {
         return -1;
     }
     glfwMakeContextCurrent(window);
-    glfwSwapInterval(0);
+    glfwSwapInterval(editorCfg.vsyncEnabled ? 1 : 0);
     if (!gladLoadGLLoader((GLADloadproc)glfwGetProcAddress)) {
         glfwDestroyWindow(window);
         glfwTerminate();
         return -1;
     }
+    SetTextureFilteringEnabled(editorCfg.textureFilteringEnabled);
 
     glEnable(GL_TEXTURE_CUBE_MAP_SEAMLESS);
 
@@ -635,6 +653,11 @@ int main() {
     bool useLuma = editorCfg.useLuma;
     bool useBump = editorCfg.useBump;
     float lightIntensity = 1.0f;
+    float glossIntensity = 1.0f;
+    float normalIntensity = 1.0f;
+    float lumaIntensity = 1.0f;
+    float bumpIntensity = 1.0f;
+    float detailIntensity = 1.0f;
     float lightColor[3] = {1.0f, 1.0f, 1.0f};
     double fpsTime = glfwGetTime();
     int fpsFrames = 0;
@@ -735,7 +758,7 @@ int main() {
 
             bool loadedMatFile = false;
             for (const auto& candidate : candidates) {
-                if (!LoadAllMaterials(candidate, materials)) continue;
+                if (!LoadAllMaterials(candidate, materials, editorCfg.autoAssignMaterialTextures)) continue;
                 currFile = candidate;
                 loadedMatFile = true;
                 break;
@@ -799,6 +822,9 @@ int main() {
     }
 
     GLuint skyboxShader = LoadSkyboxShader();
+    const GLint skyboxViewUniform = skyboxShader ? glGetUniformLocation(skyboxShader, "view") : -1;
+    const GLint skyboxProjectionUniform = skyboxShader ? glGetUniformLocation(skyboxShader, "projection") : -1;
+    const GLint skyboxSamplerUniform = skyboxShader ? glGetUniformLocation(skyboxShader, "skybox") : -1;
     GLuint fxaaShader = LoadFXAAShader();
     FXAATarget fxaaTarget;
     GLuint taaShader = LoadTAAShader();
@@ -809,6 +835,7 @@ int main() {
     glm::vec3 previousTaaCameraTarget(0.0f);
     int previousTaaMaterial = -1;
     std::size_t taaSequence = 0;
+
 
     const ShaderUniforms uniforms(shader);
 
@@ -881,6 +908,12 @@ int main() {
 
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
+    ImFont* uiFont = AddEmbeddedUiFont(13.0f);
+    if (uiFont) {
+        ImGui::GetIO().FontDefault = uiFont;
+    } else {
+        std::cerr << "Failed to load embedded UI font.\n";
+    }
     ImGui_ImplGlfw_InitForOpenGL(window, true);
     ImGui_ImplOpenGL3_Init("#version 330");
     InitUI();
@@ -888,26 +921,34 @@ int main() {
 
     bool hWasDown = false;
     bool modelWasDown = false;
+    bool pWasDown = false;
+    bool hasRenderedFrame = false;
     while (!glfwWindowShouldClose(window)) {
         glfwPollEvents();
 
+        if (hasRenderedFrame &&
+            (glfwGetWindowAttrib(window, GLFW_ICONIFIED) || glfwGetWindowAttrib(window, GLFW_FOCUSED) == GLFW_FALSE)) {
+            glfwWaitEventsTimeout(0.1);
+            previousFrameTime = glfwGetTime();
+            hWasDown = false;
+            modelWasDown = false;
+            pWasDown = false;
+            zWasDown = false;
+            continue;
+        }
+
         ImGuiIO& hotkeyIO = ImGui::GetIO();
         const bool hDown = glfwGetKey(window, editorCfg.keyTogglePanels) == GLFW_PRESS;
-        if (hDown && !hWasDown && !hotkeyIO.WantTextInput && !hotkeyIO.WantCaptureKeyboard) ToggleEditorPanels();
+        if (hDown && !hWasDown && !hotkeyIO.WantTextInput && !hotkeyIO.WantCaptureKeyboard && IsEditorViewportHovered()) ToggleEditorPanels();
         hWasDown = hDown;
 
         const bool modelDown = glfwGetKey(window, editorCfg.keyToggleModel) == GLFW_PRESS;
         if (modelDown && !modelWasDown && !hotkeyIO.WantTextInput && !hotkeyIO.WantCaptureKeyboard && (IsEditorViewportHovered() || !flightMode)) modelVisible = !modelVisible;
         modelWasDown = modelDown;
 
-        static bool pWasDown = false;
         const bool pDown = glfwGetKey(window, editorCfg.keyOpenSettings) == GLFW_PRESS;
         if (pDown && !pWasDown && !hotkeyIO.WantTextInput && !hotkeyIO.WantCaptureKeyboard) OpenEditorSettings();
         pWasDown = pDown;
-
-        if (glfwGetWindowAttrib(window, GLFW_ICONIFIED) || glfwGetWindowAttrib(window, GLFW_FOCUSED) == GLFW_FALSE) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(16));
-        }
 
         ImGui_ImplOpenGL3_NewFrame();
         ImGui_ImplGlfw_NewFrame();
@@ -920,7 +961,8 @@ int main() {
 
         DrawEditorUI(window_w, window_h, editorCfg, materials, physicalMaterials, matFiles, defFiles, ddsFiles, mdlFiles, g_studioModel, currentFileName, currentMatIndex,
                      currentDefFile, currentPhysMatIndex, shapeType, modelVisible, lightMode, useNormal, useGloss, useLuma, useBump,
-                     lightIntensity, lightColor, skyboxTexture, refreshData);
+                     lightIntensity, glossIntensity, normalIntensity, lumaIntensity, bumpIntensity, detailIntensity,
+                     lightColor, skyboxTexture, refreshData);
 
         static float yaw = 0.0f;
         static float pitch = 0.0f;
@@ -1098,6 +1140,11 @@ int main() {
         glUniform3fv(uniforms.viewPos, 1, &cameraPos.x);
         glUniform3fv(uniforms.lightPos, 1, &finalLightPos.x);
         glUniform1f(uniforms.lightIntensity, lightIntensity);
+        glUniform1f(uniforms.glossIntensity, glossIntensity);
+        glUniform1f(uniforms.normalIntensity, normalIntensity);
+        glUniform1f(uniforms.lumaIntensity, lumaIntensity);
+        glUniform1f(uniforms.bumpIntensity, bumpIntensity);
+        glUniform1f(uniforms.detailIntensity, detailIntensity);
         glUniform3fv(uniforms.lightColor, 1, lightColor);
         glUniform3fv(uniforms.albedo, 1, &albedo.r);
         glUniform1f(uniforms.metallic, metallic);
@@ -1122,9 +1169,9 @@ int main() {
         if (!IsMaterialCreatorOpen() && skyboxTexture != 0 && skyboxShader != 0) {
             glUseProgram(skyboxShader);
             const glm::mat4 skyboxView = glm::mat4(glm::mat3(view));
-            glUniformMatrix4fv(glGetUniformLocation(skyboxShader, "view"), 1, GL_FALSE, glm::value_ptr(skyboxView));
-            glUniformMatrix4fv(glGetUniformLocation(skyboxShader, "projection"), 1, GL_FALSE, glm::value_ptr(proj));
-            glUniform1i(glGetUniformLocation(skyboxShader, "skybox"), 4);
+            glUniformMatrix4fv(skyboxViewUniform, 1, GL_FALSE, glm::value_ptr(skyboxView));
+            glUniformMatrix4fv(skyboxProjectionUniform, 1, GL_FALSE, glm::value_ptr(proj));
+            glUniform1i(skyboxSamplerUniform, 4);
             glActiveTexture(GL_TEXTURE4);
             glBindTexture(GL_TEXTURE_CUBE_MAP, skyboxTexture);
             glDepthFunc(GL_LEQUAL);
@@ -1146,10 +1193,12 @@ int main() {
         glUniformMatrix4fv(uniforms.model, 1, GL_FALSE, glm::value_ptr(model));
 
         glUniform1i(uniforms.useDiffuse, 0);
+        glUniform1i(uniforms.useDiffuseAlpha, 0);
         glUniform1i(uniforms.useNormal, 0);
         glUniform1i(uniforms.normalMapMode, 0);
         glUniform1i(uniforms.hasNormalMap, 0);
         glUniform1i(uniforms.diffuseIsSRGB, 0);
+        glUniform1i(uniforms.glossIsSRGB, 0);
         glUniform1i(uniforms.useGloss, 0);
         glUniform1i(uniforms.useLuma, 0);
         glUniform1i(uniforms.useBump, 0);
@@ -1157,6 +1206,7 @@ int main() {
         glUniform2f(uniforms.detailScale, 1.0f, 1.0f);
         glUniform2f(uniforms.textureScale, 1.0f, 1.0f);
         glUniform1i(uniforms.useSkybox, (!IsMaterialCreatorOpen() && skyboxTexture != 0) ? 1 : 0);
+        bool diffuseWadTransparencyEnabled = false;
 
         if (!materials.empty() && currentMatIndex >= 0 && static_cast<std::size_t>(currentMatIndex) < materials.size()) {
             Material& mat = materials[currentMatIndex];
@@ -1170,6 +1220,8 @@ int main() {
                 const bool diffuseNeedsNoDecode = !diffuseInfo.valid || diffuseInfo.srgb;
                 glUniform1i(uniforms.diffuseIsSRGB, diffuseNeedsNoDecode ? 1 : 0);
                 glUniform1i(uniforms.useDiffuse, mat.diffuseVisible ? 1 : 0);
+                diffuseWadTransparencyEnabled = mat.diffuseVisible && mat.diffuseWadTransparency;
+                glUniform1i(uniforms.useDiffuseAlpha, diffuseWadTransparencyEnabled ? 1 : 0);
             }
             auto normalIt = mat.textures.find("normal");
             if (normalIt != mat.textures.end() && normalIt->second != 0) {
@@ -1184,6 +1236,8 @@ int main() {
             if (glossIt != mat.textures.end() && glossIt->second != 0) {
                 glActiveTexture(GL_TEXTURE2);
                 glBindTexture(GL_TEXTURE_2D, glossIt->second);
+                const TextureFormatInfo glossInfo = GetTextureFormatInfo(glossIt->second);
+                glUniform1i(uniforms.glossIsSRGB, glossInfo.srgb ? 1 : 0);
                 glUniform1i(uniforms.useGloss, useGloss && mat.glossVisible ? 1 : 0);
             }
             auto lumaIt = mat.textures.find("luma");
@@ -1285,6 +1339,7 @@ int main() {
 
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
         glfwSwapBuffers(window);
+        hasRenderedFrame = true;
     }
 
     StopContributorRefresh();
