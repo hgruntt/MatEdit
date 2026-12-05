@@ -79,7 +79,7 @@ struct EditorConfig {
     float customThemePlotHovered[4] = {0.45f, 0.75f, 1.0f, 1.0f};
     float customThemeViewportBg[3] = {0.10f, 0.10f, 0.10f};
     std::string mdlPath = "";
-    int mdlMaterialMode = 0;
+    int mdlMaterialMode = 1;
     int mdlSelectedMesh = 0;
     float mdlScale = 1.0f;
     bool mdlAutoCenter = true;

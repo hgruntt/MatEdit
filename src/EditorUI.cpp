@@ -948,7 +948,6 @@ void SelectMdl(const std::string& path) {
         SaveConfig(*g_currentEditorCfg);
     }
 }
-
 void ReloadMaterialsPreserveSelection(const std::string& path, std::vector<Material>& materials,
                                       int& currentMatIndex, bool autoAssignTextures) {
     const std::string selectedName = currentMatIndex >= 0 && static_cast<size_t>(currentMatIndex) < materials.size() ? materials[currentMatIndex].name : std::string();
@@ -2766,7 +2765,12 @@ void DrawEditorPanels(
             }
             ImGui::Separator();
             DrawCheckbox("Show Model", &modelVisible);
-            ImGui::Combo("Model Shape", &shapeType, "Cube\0Sphere\0Plane\0Cylinder\0Cone\0Torus\0Newell Teapot\0Studio Model (.mdl)\0");
+            const char* modelShapeItems[] = {
+                Tr("Cube"), Tr("Sphere"), Tr("Plane"), Tr("Cylinder"),
+                Tr("Cone"), Tr("Torus"), Tr("Newell Teapot"), Tr("Studio Model (.mdl)")
+            };
+            ImGui::SetNextItemWidth(-1.0f);
+            ImGui::Combo(Tr("Model Shape"), &shapeType, modelShapeItems, static_cast<int>(std::size(modelShapeItems)));
             if (shapeType == 7) {
                 if (ImGui::Button("Reload")) {
                     if (!editorCfg.mdlPath.empty()) {
@@ -2914,12 +2918,6 @@ void DrawEditorPanels(
                     ImGui::TextDisabled("No .mdl model loaded");
                 }
             }
-            const char* modelShapeItems[] = {
-                Tr("Cube"), Tr("Sphere"), Tr("Plane"), Tr("Cylinder"),
-                Tr("Cone"), Tr("Torus"), Tr("Newell Teapot")
-            };
-            ImGui::SetNextItemWidth(-1.0f);
-            ImGui::Combo(Tr("Model Shape"), &shapeType, modelShapeItems, static_cast<int>(std::size(modelShapeItems)));
             ImGui::EndChild();
             ImGui::PopStyleVar(2);
 

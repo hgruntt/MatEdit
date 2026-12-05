@@ -12,6 +12,7 @@
 #include <filesystem>
 #include <array>
 #include <map>
+#include <set>
 #include <sstream>
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
@@ -453,43 +454,116 @@ struct ShaderUniforms {
           textureScale(glGetUniformLocation(program, "textureScale")) {}
 };
 
+static std::string NormalizeMaterialBaseName(const std::string& name) {
+    std::string lower = ToLower(name);
+    const auto slash = lower.find_last_of("/\\");
+    if (slash != std::string::npos) lower = lower.substr(slash + 1);
+    const auto dot = lower.find_last_of('.');
+    if (dot != std::string::npos) lower = lower.substr(0, dot);
+    return lower;
+}
+
+static void EnsureMaterialTexturesLoaded(Material& mat) {
+    if (!mat.textures.empty()) return;
+    if (mat.diffusePath[0] != '\0' || mat.normalPath[0] != '\0' || mat.glossPath[0] != '\0' ||
+        mat.lumaPath[0] != '\0' || mat.bumpPath[0] != '\0' || mat.detailPath[0] != '\0') {
+        mat.loadTextures();
+    }
+}
+
+struct StudioMaterialCache {
+    std::string cachedModelPath;
+    std::size_t cachedMatFileCount = 0;
+    std::map<std::string, Material> matchedByBaseName;
+
+    void clear() {
+        for (auto& kv : matchedByBaseName) {
+            kv.second.releaseTextures();
+        }
+        matchedByBaseName.clear();
+        cachedModelPath.clear();
+        cachedMatFileCount = 0;
+    }
+
+    void syncForModel(const StudioModelData& model, const std::vector<std::string>& matFiles, bool autoAssignTextures) {
+        if (!model.loaded) {
+            clear();
+            return;
+        }
+        if (cachedModelPath == model.filePath && cachedMatFileCount == matFiles.size()) {
+            return;
+        }
+
+        clear();
+        cachedModelPath = model.filePath;
+        cachedMatFileCount = matFiles.size();
+
+        std::set<std::string> neededNames;
+        for (const auto& submesh : model.submeshes) {
+            const std::string base = NormalizeMaterialBaseName(submesh.textureName);
+            if (!base.empty()) neededNames.insert(base);
+        }
+        if (neededNames.empty()) return;
+
+        for (const std::string& matFile : matFiles) {
+            if (neededNames.empty()) break;
+            std::vector<Material> fileMaterials;
+            if (!LoadAllMaterials(matFile, fileMaterials, autoAssignTextures)) continue;
+            for (auto& mat : fileMaterials) {
+                const std::string base = NormalizeMaterialBaseName(mat.name);
+                if (base.empty()) continue;
+                auto needIt = neededNames.find(base);
+                if (needIt == neededNames.end()) continue;
+
+                Material& stored = matchedByBaseName[base];
+                stored = std::move(mat);
+                stored.loadTextures();
+                neededNames.erase(needIt);
+                if (neededNames.empty()) break;
+            }
+        }
+    }
+};
+
 static void BindMaterialForStudioMesh(
     const StudioSubmeshGPU& submesh,
     int submeshIndex,
     const EditorConfig& editorCfg,
     int currentMatIndex,
-    const std::vector<Material>& materials,
+    std::vector<Material>& materials,
+    StudioMaterialCache& studioMatCache,
     const ShaderUniforms& uniforms,
     bool useNormal, bool useGloss, bool useLuma, bool useBump
 ) {
-    const Material* targetMat = nullptr;
+    Material* targetMat = nullptr;
 
     if (editorCfg.mdlMaterialMode == 0) {
         if (!materials.empty() && currentMatIndex >= 0 && static_cast<std::size_t>(currentMatIndex) < materials.size()) {
             targetMat = &materials[currentMatIndex];
+            EnsureMaterialTexturesLoaded(*targetMat);
         }
     } else if (editorCfg.mdlMaterialMode == 1) {
-        std::string submeshBaseName = submesh.textureName;
-        auto dotPos = submeshBaseName.find_last_of('.');
-        if (dotPos != std::string::npos) submeshBaseName = submeshBaseName.substr(0, dotPos);
-        std::string submeshLower = ToLower(submeshBaseName);
-
-        for (const auto& mat : materials) {
-            std::string matLower = ToLower(mat.name);
-            auto matSlash = matLower.find_last_of("/\\");
-            std::string matBase = (matSlash != std::string::npos) ? matLower.substr(matSlash + 1) : matLower;
-            auto matDot = matBase.find_last_of('.');
-            if (matDot != std::string::npos) matBase = matBase.substr(0, matDot);
-
-            if (matBase == submeshLower) {
-                targetMat = &mat;
-                break;
+        const std::string submeshLower = NormalizeMaterialBaseName(submesh.textureName);
+        if (!submeshLower.empty()) {
+            for (auto& mat : materials) {
+                if (NormalizeMaterialBaseName(mat.name) == submeshLower) {
+                    targetMat = &mat;
+                    EnsureMaterialTexturesLoaded(*targetMat);
+                    break;
+                }
+            }
+            if (!targetMat) {
+                auto cacheIt = studioMatCache.matchedByBaseName.find(submeshLower);
+                if (cacheIt != studioMatCache.matchedByBaseName.end()) {
+                    targetMat = &cacheIt->second;
+                }
             }
         }
     } else if (editorCfg.mdlMaterialMode == 2) {
         if (submeshIndex == editorCfg.mdlSelectedMesh && !materials.empty() &&
             currentMatIndex >= 0 && static_cast<std::size_t>(currentMatIndex) < materials.size()) {
             targetMat = &materials[currentMatIndex];
+            EnsureMaterialTexturesLoaded(*targetMat);
         }
     }
 
@@ -642,6 +716,7 @@ int main() {
     std::vector<std::string> ddsFiles;
     std::vector<std::string> mdlFiles;
     StudioModelData g_studioModel;
+    StudioMaterialCache studioMatCache;
     std::string currentFileName = "None";
     int currentMatIndex = 0;
     std::string currentDefFile = "scripts/materials.def";
@@ -671,6 +746,7 @@ int main() {
     auto refreshData = [&](std::string& currFile, int& currIndex) {
         ReleaseEditorUIPreview();
         releaseMaterials();
+        studioMatCache.clear();
         matFiles.clear();
         defFiles.clear();
         ddsFiles.clear();
@@ -835,7 +911,6 @@ int main() {
     glm::vec3 previousTaaCameraTarget(0.0f);
     int previousTaaMaterial = -1;
     std::size_t taaSequence = 0;
-
 
     const ShaderUniforms uniforms(shader);
 
@@ -1292,10 +1367,13 @@ int main() {
                 }
                 glUniformMatrix4fv(uniforms.model, 1, GL_FALSE, glm::value_ptr(mdlModelMat));
 
+                if (editorCfg.mdlMaterialMode == 1) {
+                    studioMatCache.syncForModel(g_studioModel, matFiles, editorCfg.autoAssignMaterialTextures);
+                }
                 for (std::size_t sIdx = 0; sIdx < g_studioModel.submeshes.size(); ++sIdx) {
                     const auto& submesh = g_studioModel.submeshes[sIdx];
                     if (!submesh.active) continue;
-                    BindMaterialForStudioMesh(submesh, static_cast<int>(sIdx), editorCfg, currentMatIndex, materials, uniforms, useNormal, useGloss, useLuma, useBump);
+                    BindMaterialForStudioMesh(submesh, static_cast<int>(sIdx), editorCfg, currentMatIndex, materials, studioMatCache, uniforms, useNormal, useGloss, useLuma, useBump);
                     submesh.draw();
                 }
             }
@@ -1354,6 +1432,7 @@ int main() {
 
     ReleaseEditorUIPreview();
     for (auto& material : materials) material.releaseTextures();
+    studioMatCache.clear();
     for (auto& mesh : customMeshes) mesh.release();
     g_studioModel.release();
     if (skyboxTexture != 0) glDeleteTextures(1, &skyboxTexture);

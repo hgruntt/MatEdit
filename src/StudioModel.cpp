@@ -254,120 +254,75 @@ static void QuaternionBlend(const float p[4], const float q[4], float t, float q
     }
 }
 
+// Sample a single frame from a compressed Half-Life RLE bone channel.
+static bool SampleBoneChannel(int frame, const uint8_t* pAnimData, std::size_t animDataSize,
+                              uint16_t offset, float& outValue) {
+    if (offset == 0 || frame < 0) return false;
+    const std::size_t off = static_cast<std::size_t>(offset);
+    if (off >= animDataSize) return false;
+
+    const uint8_t* pVal = pAnimData + off;
+    const uint8_t* const pEnd = pAnimData + animDataSize;
+    int k = frame;
+    while (pVal + 2 <= pEnd) {
+        const uint8_t valid = pVal[0];
+        const uint8_t total = pVal[1];
+        if (total == 0) return false;
+        if (total <= k) {
+            k -= total;
+            pVal += (static_cast<std::size_t>(valid) + 1) * 2;
+        } else {
+            break;
+        }
+    }
+    if (pVal + 2 > pEnd) return false;
+
+    const uint8_t valid = pVal[0];
+    if (valid == 0) return false;
+    const std::size_t sampleIdx = (valid > k) ? static_cast<std::size_t>(k + 1) : static_cast<std::size_t>(valid);
+    if (pVal + (sampleIdx + 1) * 2 > pEnd) return false;
+
+    const int16_t* pInt16 = reinterpret_cast<const int16_t*>(pVal);
+    outValue = static_cast<float>(pInt16[sampleIdx]);
+    return true;
+}
+
 // Decode compressed Half-Life RLE bone position channel
-static void StudioCalcBonePosition(int frame, float s, const StudioBoneInfo& bone,
+static void StudioCalcBonePosition(int frame, int nextFrame, float s, const StudioBoneInfo& bone,
                                    const uint8_t* pAnimData, std::size_t animDataSize, float* pos) {
     const uint16_t* offsets = reinterpret_cast<const uint16_t*>(pAnimData);
 
     for (int j = 0; j < 3; ++j) {
         pos[j] = bone.value[j];
-        if (offsets[j] != 0) {
-            const std::size_t off = static_cast<std::size_t>(offsets[j]);
-            if (off < animDataSize) {
-                const uint8_t* pVal = pAnimData + off;
-                int k = frame;
-                while (pVal + 2 <= pAnimData + animDataSize) {
-                    const uint8_t valid = pVal[0];
-                    const uint8_t total = pVal[1];
-                    if (total <= k) {
-                        k -= total;
-                        pVal += (valid + 1) * 2;
-                    } else {
-                        break;
-                    }
-                }
-                if (pVal + 2 <= pAnimData + animDataSize) {
-                    const uint8_t valid = pVal[0];
-                    const uint8_t total = pVal[1];
-                    const int16_t* pInt16 = reinterpret_cast<const int16_t*>(pVal);
-                    float v1 = 0.0f;
-                    float v2 = 0.0f;
-                    if (valid > k) {
-                        v1 = static_cast<float>(pInt16[k + 1]);
-                        if (valid > k + 1) {
-                            v2 = static_cast<float>(pInt16[k + 2]);
-                        } else {
-                            if (total > k + 1) v2 = v1;
-                            else if (pVal + (valid + 2) * 2 <= pAnimData + animDataSize) {
-                                v2 = static_cast<float>(pInt16[valid + 2]);
-                            } else {
-                                v2 = v1;
-                            }
-                        }
-                    } else {
-                        v1 = static_cast<float>(pInt16[valid]);
-                        if (total > k + 1) v2 = v1;
-                        else if (pVal + (valid + 2) * 2 <= pAnimData + animDataSize) {
-                            v2 = static_cast<float>(pInt16[valid + 2]);
-                        } else {
-                            v2 = v1;
-                        }
-                    }
-                    pos[j] += (v1 + s * (v2 - v1)) * bone.scale[j];
-                }
+        float v1 = 0.0f;
+        if (SampleBoneChannel(frame, pAnimData, animDataSize, offsets[j], v1)) {
+            float v2 = v1;
+            if (nextFrame != frame && s > 0.0001f) {
+                SampleBoneChannel(nextFrame, pAnimData, animDataSize, offsets[j], v2);
             }
+            pos[j] += (v1 + s * (v2 - v1)) * bone.scale[j];
         }
     }
 }
 
 // Decode compressed Half-Life RLE bone rotation channel
-static void StudioCalcBoneQuaternion(int frame, float s, const StudioBoneInfo& bone,
+static void StudioCalcBoneQuaternion(int frame, int nextFrame, float s, const StudioBoneInfo& bone,
                                      const uint8_t* pAnimData, std::size_t animDataSize, float* q) {
     const uint16_t* offsets = reinterpret_cast<const uint16_t*>(pAnimData);
     float angle1[3];
     float angle2[3];
 
     for (int j = 0; j < 3; ++j) {
-        if (offsets[j + 3] == 0) {
-            angle1[j] = angle2[j] = bone.value[j + 3];
-        } else {
-            const std::size_t off = static_cast<std::size_t>(offsets[j + 3]);
-            if (off < animDataSize) {
-                const uint8_t* pVal = pAnimData + off;
-                int k = frame;
-                while (pVal + 2 <= pAnimData + animDataSize) {
-                    const uint8_t valid = pVal[0];
-                    const uint8_t total = pVal[1];
-                    if (total <= k) {
-                        k -= total;
-                        pVal += (valid + 1) * 2;
-                    } else {
-                        break;
-                    }
-                }
-                if (pVal + 2 <= pAnimData + animDataSize) {
-                    const uint8_t valid = pVal[0];
-                    const uint8_t total = pVal[1];
-                    const int16_t* pInt16 = reinterpret_cast<const int16_t*>(pVal);
-                    if (valid > k) {
-                        angle1[j] = static_cast<float>(pInt16[k + 1]);
-                        if (valid > k + 1) {
-                            angle2[j] = static_cast<float>(pInt16[k + 2]);
-                        } else {
-                            if (total > k + 1) angle2[j] = angle1[j];
-                            else if (pVal + (valid + 2) * 2 <= pAnimData + animDataSize) {
-                                angle2[j] = static_cast<float>(pInt16[valid + 2]);
-                            } else {
-                                angle2[j] = angle1[j];
-                            }
-                        }
-                    } else {
-                        angle1[j] = static_cast<float>(pInt16[valid]);
-                        if (total > k + 1) angle2[j] = angle1[j];
-                        else if (pVal + (valid + 2) * 2 <= pAnimData + animDataSize) {
-                            angle2[j] = static_cast<float>(pInt16[valid + 2]);
-                        } else {
-                            angle2[j] = angle1[j];
-                        }
-                    }
-                    angle1[j] = bone.value[j + 3] + angle1[j] * bone.scale[j + 3];
-                    angle2[j] = bone.value[j + 3] + angle2[j] * bone.scale[j + 3];
-                } else {
-                    angle1[j] = angle2[j] = bone.value[j + 3];
-                }
-            } else {
-                angle1[j] = angle2[j] = bone.value[j + 3];
+        float v1 = 0.0f;
+        if (SampleBoneChannel(frame, pAnimData, animDataSize, offsets[j + 3], v1)) {
+            float v2 = v1;
+            if (nextFrame != frame && s > 0.0001f) {
+                SampleBoneChannel(nextFrame, pAnimData, animDataSize, offsets[j + 3], v2);
             }
+            angle1[j] = bone.value[j + 3] + v1 * bone.scale[j + 3];
+            angle2[j] = bone.value[j + 3] + v2 * bone.scale[j + 3];
+        } else {
+            angle1[j] = angle2[j] = bone.value[j + 3];
         }
     }
 
@@ -716,8 +671,9 @@ void StudioModelData::evaluateBones(int seqIdx, float frameTime,
     int numFrames = pseq ? pseq->numFrames : 1;
     if (numFrames < 1) numFrames = 1;
 
+    const bool looping = isLooping || (pseq && (pseq->flags & 1));
     float normFrame = frameTime;
-    if (pseq && (pseq->flags & 1)) {
+    if (looping) {
         if (numFrames > 1) {
             normFrame = std::fmod(normFrame, static_cast<float>(numFrames));
             if (normFrame < 0.0f) normFrame += static_cast<float>(numFrames);
@@ -728,8 +684,16 @@ void StudioModelData::evaluateBones(int seqIdx, float frameTime,
         normFrame = std::clamp(normFrame, 0.0f, static_cast<float>(std::max(0, numFrames - 1)));
     }
 
-    const int iFrame = static_cast<int>(std::floor(normFrame));
+    const int iFrame = std::clamp(static_cast<int>(std::floor(normFrame)), 0, std::max(0, numFrames - 1));
     const float s = normFrame - static_cast<float>(iFrame);
+    int iNextFrame = iFrame;
+    if (numFrames > 1) {
+        if (iFrame + 1 < numFrames) {
+            iNextFrame = iFrame + 1;
+        } else if (looping) {
+            iNextFrame = 0;
+        }
+    }
 
     const uint8_t* pAnimBase = nullptr;
     std::size_t animBaseSize = 0;
@@ -746,8 +710,8 @@ void StudioModelData::evaluateBones(int seqIdx, float frameTime,
         if (pAnimBase && animBaseSize >= (static_cast<std::size_t>(numBones) * 12)) {
             const uint8_t* pBoneAnim = pAnimBase + b * 12;
             const std::size_t boneAnimRem = animBaseSize - b * 12;
-            StudioCalcBonePosition(iFrame, s, bone, pBoneAnim, boneAnimRem, pos);
-            StudioCalcBoneQuaternion(iFrame, s, bone, pBoneAnim, boneAnimRem, q);
+            StudioCalcBonePosition(iFrame, iNextFrame, s, bone, pBoneAnim, boneAnimRem, pos);
+            StudioCalcBoneQuaternion(iFrame, iNextFrame, s, bone, pBoneAnim, boneAnimRem, q);
         } else {
             pos[0] = bone.value[0];
             pos[1] = bone.value[1];
