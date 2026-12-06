@@ -23,6 +23,8 @@ struct Material {
     char bumpPath[256] = "";     
     char detailPath[256] = "";
     char detailScale[64] = "1 1";
+    float detailScaleX = 1.0f;
+    float detailScaleY = 1.0f;
     float smoothness = 0.0f;
     float reflectScale = 0.0f;
     float refractScale = 0.0f;

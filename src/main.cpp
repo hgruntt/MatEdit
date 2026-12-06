@@ -463,6 +463,23 @@ static std::string NormalizeMaterialBaseName(const std::string& name) {
     return lower;
 }
 
+static bool EqualsNormalizedBaseName(const std::string& rawName, const std::string& normalizedLower) {
+    std::size_t start = 0;
+    const auto slash = rawName.find_last_of("/\\");
+    if (slash != std::string::npos) start = slash + 1;
+    std::size_t end = rawName.size();
+    const auto dot = rawName.find_last_of('.');
+    if (dot != std::string::npos && dot >= start) end = dot;
+    const std::size_t len = end - start;
+    if (len != normalizedLower.size()) return false;
+    for (std::size_t i = 0; i < len; ++i) {
+        if (static_cast<char>(std::tolower(static_cast<unsigned char>(rawName[start + i]))) != normalizedLower[i]) {
+            return false;
+        }
+    }
+    return true;
+}
+
 static void EnsureMaterialTexturesLoaded(Material& mat) {
     if (!mat.textures.empty()) return;
     if (mat.diffusePath[0] != '\0' || mat.normalPath[0] != '\0' || mat.glossPath[0] != '\0' ||
@@ -546,7 +563,7 @@ static void BindMaterialForStudioMesh(
         const std::string submeshLower = NormalizeMaterialBaseName(submesh.textureName);
         if (!submeshLower.empty()) {
             for (auto& mat : materials) {
-                if (NormalizeMaterialBaseName(mat.name) == submeshLower) {
+                if (EqualsNormalizedBaseName(mat.name, submeshLower)) {
                     targetMat = &mat;
                     EnsureMaterialTexturesLoaded(*targetMat);
                     break;
@@ -582,13 +599,16 @@ static void BindMaterialForStudioMesh(
             const bool diffuseNeedsNoDecode = !diffuseInfo.valid || diffuseInfo.srgb;
             glUniform1i(uniforms.diffuseIsSRGB, diffuseNeedsNoDecode ? 1 : 0);
             glUniform1i(uniforms.useDiffuse, targetMat->diffuseVisible ? 1 : 0);
+            glUniform1i(uniforms.useDiffuseAlpha, (targetMat->diffuseVisible && targetMat->diffuseWadTransparency) ? 1 : 0);
         } else if (submesh.defaultTexture != 0) {
             glActiveTexture(GL_TEXTURE0);
             glBindTexture(GL_TEXTURE_2D, submesh.defaultTexture);
             glUniform1i(uniforms.diffuseIsSRGB, 1);
             glUniform1i(uniforms.useDiffuse, 1);
+            glUniform1i(uniforms.useDiffuseAlpha, 0);
         } else {
             glUniform1i(uniforms.useDiffuse, 0);
+            glUniform1i(uniforms.useDiffuseAlpha, 0);
         }
 
         auto normalIt = targetMat->textures.find("normal");
@@ -608,8 +628,11 @@ static void BindMaterialForStudioMesh(
         if (glossIt != targetMat->textures.end() && glossIt->second != 0) {
             glActiveTexture(GL_TEXTURE2);
             glBindTexture(GL_TEXTURE_2D, glossIt->second);
+            const TextureFormatInfo glossInfo = GetTextureFormatInfo(glossIt->second);
+            glUniform1i(uniforms.glossIsSRGB, glossInfo.srgb ? 1 : 0);
             glUniform1i(uniforms.useGloss, useGloss && targetMat->glossVisible ? 1 : 0);
         } else {
+            glUniform1i(uniforms.glossIsSRGB, 0);
             glUniform1i(uniforms.useGloss, 0);
         }
 
@@ -636,11 +659,7 @@ static void BindMaterialForStudioMesh(
             glActiveTexture(GL_TEXTURE6);
             glBindTexture(GL_TEXTURE_2D, detailIt->second);
             glUniform1i(uniforms.useDetail, targetMat->detailVisible ? 1 : 0);
-            float detailX = 1.0f, detailY = 1.0f;
-            std::istringstream ds(targetMat->detailScale);
-            if (!(ds >> detailX)) detailX = 1.0f;
-            if (!(ds >> detailY)) detailY = detailX;
-            glUniform2f(uniforms.detailScale, detailX, detailY);
+            glUniform2f(uniforms.detailScale, targetMat->detailScaleX, targetMat->detailScaleY);
         } else {
             glUniform1i(uniforms.useDetail, 0);
         }
@@ -662,8 +681,10 @@ static void BindMaterialForStudioMesh(
             glUniform1i(uniforms.useDiffuse, 0);
         }
 
+        glUniform1i(uniforms.useDiffuseAlpha, 0);
         glUniform1i(uniforms.useNormal, 0);
         glUniform1i(uniforms.hasNormalMap, 0);
+        glUniform1i(uniforms.glossIsSRGB, 0);
         glUniform1i(uniforms.useGloss, 0);
         glUniform1i(uniforms.useLuma, 0);
         glUniform1i(uniforms.useBump, 0);
@@ -1333,16 +1354,7 @@ int main() {
                 glBindTexture(GL_TEXTURE_2D, detailIt->second);
                 glUniform1i(uniforms.useDetail, mat.detailVisible ? 1 : 0);
 
-                float detailX = 1.0f;
-                float detailY = 1.0f;
-                std::istringstream detailStream(mat.detailScale);
-                if (!(detailStream >> detailX)) {
-                    detailX = 1.0f;
-                }
-                if (!(detailStream >> detailY)) {
-                    detailY = detailX;
-                }
-                glUniform2f(uniforms.detailScale, detailX, detailY);
+                glUniform2f(uniforms.detailScale, mat.detailScaleX, mat.detailScaleY);
             }
             glUniform2f(uniforms.textureScale, std::max(0.1f, mat.textureScaleX), std::max(0.1f, mat.textureScaleY));
         }

@@ -571,6 +571,8 @@ void Material::updateBuffers() {
     bumpPath[0] = '\0';
     detailPath[0] = '\0';
     CopyString(detailScale, sizeof(detailScale), "1 1");
+    detailScaleX = 1.0f;
+    detailScaleY = 1.0f;
     smoothness = 0.0f;
     reflectScale = 0.0f;
     refractScale = 0.0f;
@@ -578,6 +580,11 @@ void Material::updateBuffers() {
     reliefScale = 0.0f;
     textureScaleX = 1.0f;
     textureScaleY = 1.0f;
+    {
+        std::istringstream detailStream(detailScale);
+        if (!(detailStream >> detailScaleX)) detailScaleX = 1.0f;
+        if (!(detailStream >> detailScaleY)) detailScaleY = detailScaleX;
+    }
     swayHeight = 0;
     matTypeIndex = 0;
 
@@ -679,6 +686,11 @@ void Material::syncParams() {
     setOptionalParam("LumaMap", lumaPath);
     setOptionalParam("bumpMap", bumpPath);
     setOptionalParam("detailmap", detailPath);
+    {
+        std::istringstream detailStream(detailScale);
+        if (!(detailStream >> detailScaleX)) detailScaleX = 1.0f;
+        if (!(detailStream >> detailScaleY)) detailScaleY = detailScaleX;
+    }
     setParam("detailScale", detailScale);
     setParam("smoothness", std::to_string(smoothness));
     setParam("reflectScale", std::to_string(reflectScale));
@@ -1957,9 +1969,51 @@ void BuildGlossPixels(const TexturePixels& pixels, const GlossMapSettings& setti
     }
 }
 
+bool LoadCachedCreatorPreviewPixels(const std::string& source, TexturePixels& outPixels) {
+    static std::string cachedSource;
+    static fs::file_time_type cachedWriteTime{};
+    static bool hasCachedWriteTime = false;
+    static TexturePixels cachedPixels;
+
+    std::error_code ec;
+    const fs::path resolved = fs::path(source).is_relative() ? (gameRootPath / source) : fs::path(source);
+    const fs::file_time_type writeTime = fs::last_write_time(resolved, ec);
+    const bool validWriteTime = !ec;
+
+    if (cachedSource != source || cachedPixels.width <= 0 || cachedPixels.height <= 0 ||
+        hasCachedWriteTime != validWriteTime || (validWriteTime && cachedWriteTime != writeTime)) {
+        TexturePixels fullPixels;
+        if (!LoadTexturePixels(source, fullPixels) || fullPixels.width <= 0 || fullPixels.height <= 0) {
+            cachedSource.clear();
+            cachedPixels = {};
+            hasCachedWriteTime = false;
+            return false;
+        }
+
+        constexpr int kMaxPreviewSize = 512;
+        while (fullPixels.width > kMaxPreviewSize || fullPixels.height > kMaxPreviewSize) {
+            std::vector<std::uint8_t> downsampled;
+            int nextW = 0;
+            int nextH = 0;
+            DownsampleRGBA(fullPixels.rgba, fullPixels.width, fullPixels.height, downsampled, nextW, nextH);
+            fullPixels.rgba = std::move(downsampled);
+            fullPixels.width = nextW;
+            fullPixels.height = nextH;
+        }
+
+        cachedSource = source;
+        cachedWriteTime = writeTime;
+        hasCachedWriteTime = validWriteTime;
+        cachedPixels = std::move(fullPixels);
+    }
+
+    outPixels = cachedPixels;
+    return true;
+}
+
 TexturePreviewInfo GenerateNormalMapPreviewTextureImpl(const std::string& source, const NormalMapSettings& settings) {
     TexturePixels pixels;
-    if (!LoadTexturePixels(source, pixels) || pixels.width <= 0 || pixels.height <= 0) return {};
+    if (!LoadCachedCreatorPreviewPixels(source, pixels)) return {};
     ApplyCreatorSharpness(pixels, settings.sharpness);
     std::vector<std::uint8_t> height;
     BuildHeight(pixels, settings.heightChannel, settings.invertHeight, height);
@@ -1967,12 +2021,12 @@ TexturePreviewInfo GenerateNormalMapPreviewTextureImpl(const std::string& source
     SmoothHeight(height, pixels.width, pixels.height, settings.smoothing, settings.tileEdges);
     std::vector<std::uint8_t> rgba;
     BuildNormalRGBA(height, pixels.width, pixels.height, settings, rgba);
-    return UploadCreatorPreviewRGBA(rgba, pixels.width, pixels.height, settings.mipmaps);
+    return UploadCreatorPreviewRGBA(rgba, pixels.width, pixels.height, false);
 }
 
 TexturePreviewInfo GenerateBumpMapPreviewTextureImpl(const std::string& source, const BumpMapSettings& settings) {
     TexturePixels pixels;
-    if (!LoadTexturePixels(source, pixels) || pixels.width <= 0 || pixels.height <= 0) return {};
+    if (!LoadCachedCreatorPreviewPixels(source, pixels)) return {};
     ApplyCreatorSharpness(pixels, settings.sharpness);
     std::vector<std::uint8_t> height;
     BuildHeight(pixels, settings.heightChannel, settings.invert, height);
@@ -1988,12 +2042,12 @@ TexturePreviewInfo GenerateBumpMapPreviewTextureImpl(const std::string& source, 
         rgba[i * 4u + 2u] = value;
         rgba[i * 4u + 3u] = 255;
     }
-    return UploadCreatorPreviewRGBA(rgba, pixels.width, pixels.height, settings.mipmaps);
+    return UploadCreatorPreviewRGBA(rgba, pixels.width, pixels.height, false);
 }
 
 TexturePreviewInfo GenerateGlossMapPreviewTextureImpl(const std::string& source, const GlossMapSettings& settings) {
     TexturePixels pixels;
-    if (!LoadTexturePixels(source, pixels) || pixels.width <= 0 || pixels.height <= 0) return {};
+    if (!LoadCachedCreatorPreviewPixels(source, pixels)) return {};
     ApplyCreatorSharpness(pixels, settings.sharpness);
     std::vector<std::uint8_t> gloss;
     BuildGlossPixels(pixels, settings, gloss);
@@ -2004,7 +2058,7 @@ TexturePreviewInfo GenerateGlossMapPreviewTextureImpl(const std::string& source,
         rgba[i * 4u + 2u] = gloss[i];
         rgba[i * 4u + 3u] = 255;
     }
-    return UploadCreatorPreviewRGBA(rgba, pixels.width, pixels.height, settings.mipmaps);
+    return UploadCreatorPreviewRGBA(rgba, pixels.width, pixels.height, false);
 }
 
 void EncodeBC4Block(const std::uint8_t* values, int stride, std::uint8_t out[8]) {

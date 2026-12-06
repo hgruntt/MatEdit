@@ -1430,12 +1430,199 @@ void SetupStyle() {
     style.ScrollbarSize = 12.0f;
 }
 
+struct PaletteColors {
+    ImVec4 window;
+    ImVec4 panel;
+    ImVec4 popup;
+    ImVec4 frame;
+    ImVec4 hover;
+    ImVec4 active;
+    ImVec4 button;
+    ImVec4 accent;
+    ImVec4 border;
+    ImVec4 text;
+    ImVec4 textDisabled;
+    ImVec4 titleActive;
+    ImVec4 viewportBg;
+};
+
+void ApplyPaletteColors(ImVec4* c, EditorConfig& cfg, const PaletteColors& p) {
+    c[ImGuiCol_Text] = p.text;
+    c[ImGuiCol_TextDisabled] = p.textDisabled;
+    c[ImGuiCol_WindowBg] = p.window;
+    c[ImGuiCol_ChildBg] = p.panel;
+    c[ImGuiCol_PopupBg] = p.popup;
+    c[ImGuiCol_Border] = p.border;
+    c[ImGuiCol_FrameBg] = p.frame;
+    c[ImGuiCol_FrameBgHovered] = p.hover;
+    c[ImGuiCol_FrameBgActive] = p.active;
+    c[ImGuiCol_CheckMark] = p.accent;
+    c[ImGuiCol_SliderGrab] = p.accent;
+    c[ImGuiCol_SliderGrabActive] = ImVec4(
+        std::min(1.0f, p.accent.x + 0.08f),
+        std::min(1.0f, p.accent.y + 0.08f),
+        std::min(1.0f, p.accent.z + 0.08f),
+        1.0f
+    );
+    c[ImGuiCol_Button] = p.button;
+    c[ImGuiCol_ButtonHovered] = p.hover;
+    c[ImGuiCol_ButtonActive] = p.active;
+    c[ImGuiCol_Header] = p.frame;
+    c[ImGuiCol_HeaderHovered] = p.hover;
+    c[ImGuiCol_HeaderActive] = p.active;
+    c[ImGuiCol_TitleBg] = p.window;
+    c[ImGuiCol_TitleBgActive] = p.titleActive;
+    c[ImGuiCol_MenuBarBg] = p.popup;
+    c[ImGuiCol_ScrollbarBg] = p.window;
+    c[ImGuiCol_ScrollbarGrab] = p.button;
+    c[ImGuiCol_ScrollbarGrabHovered] = p.hover;
+    c[ImGuiCol_ScrollbarGrabActive] = p.active;
+    c[ImGuiCol_Separator] = p.border;
+    c[ImGuiCol_Tab] = p.frame;
+    c[ImGuiCol_TabHovered] = p.hover;
+    c[ImGuiCol_TabActive] = p.accent;
+    c[ImGuiCol_TextSelectedBg] = ImVec4(p.accent.x, p.accent.y, p.accent.z, 0.32f);
+    c[ImGuiCol_DragDropTarget] = p.accent;
+    c[ImGuiCol_NavHighlight] = p.accent;
+    c[ImGuiCol_TableHeaderBg] = p.frame;
+    c[ImGuiCol_TableBorderStrong] = p.border;
+    c[ImGuiCol_TableBorderLight] = ImVec4(p.border.x, p.border.y, p.border.z, p.border.w * 0.65f);
+    c[ImGuiCol_TableRowBg] = ImVec4(0.0f, 0.0f, 0.0f, 0.0f);
+    c[ImGuiCol_TableRowBgAlt] = ImVec4(1.0f, 1.0f, 1.0f, 0.03f);
+    c[ImGuiCol_PlotLines] = p.accent;
+    c[ImGuiCol_PlotLinesHovered] = p.accent;
+    c[ImGuiCol_PlotHistogram] = p.accent;
+    c[ImGuiCol_PlotHistogramHovered] = p.accent;
+    cfg.backgroundColor[0] = p.viewportBg.x;
+    cfg.backgroundColor[1] = p.viewportBg.y;
+    cfg.backgroundColor[2] = p.viewportBg.z;
+}
+
+struct PaletteThemePreset {
+    const char* name;
+    PaletteColors colors;
+};
+
+const PaletteThemePreset kPaletteThemePresets[] = {
+    {"Blender", {
+        ImVec4(0.114f, 0.114f, 0.114f, 1.0f), ImVec4(0.157f, 0.157f, 0.157f, 1.0f), ImVec4(0.137f, 0.137f, 0.137f, 0.98f),
+        ImVec4(0.239f, 0.239f, 0.239f, 1.0f), ImVec4(0.290f, 0.290f, 0.290f, 1.0f), ImVec4(0.329f, 0.329f, 0.329f, 1.0f),
+        ImVec4(0.278f, 0.278f, 0.278f, 1.0f), ImVec4(0.278f, 0.447f, 0.702f, 1.0f), ImVec4(0.227f, 0.227f, 0.227f, 0.85f),
+        ImVec4(0.902f, 0.902f, 0.902f, 1.0f), ImVec4(0.533f, 0.533f, 0.533f, 1.0f), ImVec4(0.188f, 0.188f, 0.188f, 1.0f),
+        ImVec4(0.169f, 0.169f, 0.169f, 1.0f)
+    }},
+    {"Source", {
+        ImVec4(0.180f, 0.192f, 0.176f, 1.0f), ImVec4(0.231f, 0.247f, 0.224f, 1.0f), ImVec4(0.165f, 0.176f, 0.161f, 0.98f),
+        ImVec4(0.145f, 0.157f, 0.141f, 1.0f), ImVec4(0.290f, 0.314f, 0.278f, 1.0f), ImVec4(0.337f, 0.369f, 0.322f, 1.0f),
+        ImVec4(0.267f, 0.290f, 0.259f, 1.0f), ImVec4(0.851f, 0.608f, 0.149f, 1.0f), ImVec4(0.353f, 0.376f, 0.333f, 0.75f),
+        ImVec4(0.910f, 0.910f, 0.886f, 1.0f), ImVec4(0.553f, 0.569f, 0.529f, 1.0f), ImVec4(0.267f, 0.290f, 0.259f, 1.0f),
+        ImVec4(0.133f, 0.145f, 0.129f, 1.0f)
+    }},
+    {"GoldSource", {
+        ImVec4(0.243f, 0.275f, 0.216f, 1.0f), ImVec4(0.298f, 0.345f, 0.267f, 1.0f), ImVec4(0.208f, 0.239f, 0.184f, 0.98f),
+        ImVec4(0.180f, 0.208f, 0.161f, 1.0f), ImVec4(0.357f, 0.408f, 0.318f, 1.0f), ImVec4(0.404f, 0.463f, 0.361f, 1.0f),
+        ImVec4(0.310f, 0.357f, 0.275f, 1.0f), ImVec4(0.769f, 0.710f, 0.314f, 1.0f), ImVec4(0.416f, 0.463f, 0.373f, 0.80f),
+        ImVec4(0.902f, 0.925f, 0.878f, 1.0f), ImVec4(0.557f, 0.592f, 0.522f, 1.0f), ImVec4(0.310f, 0.357f, 0.275f, 1.0f),
+        ImVec4(0.153f, 0.176f, 0.133f, 1.0f)
+    }},
+    {"Unreal", {
+        ImVec4(0.082f, 0.082f, 0.082f, 1.0f), ImVec4(0.141f, 0.141f, 0.141f, 1.0f), ImVec4(0.110f, 0.110f, 0.110f, 0.98f),
+        ImVec4(0.188f, 0.188f, 0.188f, 1.0f), ImVec4(0.247f, 0.247f, 0.247f, 1.0f), ImVec4(0.294f, 0.294f, 0.294f, 1.0f),
+        ImVec4(0.220f, 0.220f, 0.220f, 1.0f), ImVec4(0.000f, 0.439f, 0.878f, 1.0f), ImVec4(0.200f, 0.200f, 0.200f, 0.85f),
+        ImVec4(0.910f, 0.910f, 0.910f, 1.0f), ImVec4(0.502f, 0.502f, 0.502f, 1.0f), ImVec4(0.157f, 0.157f, 0.157f, 1.0f),
+        ImVec4(0.102f, 0.102f, 0.102f, 1.0f)
+    }},
+    {"Unity", {
+        ImVec4(0.165f, 0.165f, 0.165f, 1.0f), ImVec4(0.220f, 0.220f, 0.220f, 1.0f), ImVec4(0.192f, 0.192f, 0.192f, 0.98f),
+        ImVec4(0.251f, 0.251f, 0.251f, 1.0f), ImVec4(0.310f, 0.310f, 0.310f, 1.0f), ImVec4(0.361f, 0.361f, 0.361f, 1.0f),
+        ImVec4(0.282f, 0.282f, 0.282f, 1.0f), ImVec4(0.227f, 0.447f, 0.690f, 1.0f), ImVec4(0.145f, 0.145f, 0.145f, 0.90f),
+        ImVec4(0.878f, 0.878f, 0.878f, 1.0f), ImVec4(0.549f, 0.549f, 0.549f, 1.0f), ImVec4(0.200f, 0.200f, 0.200f, 1.0f),
+        ImVec4(0.149f, 0.149f, 0.149f, 1.0f)
+    }},
+    {"Substance", {
+        ImVec4(0.149f, 0.149f, 0.149f, 1.0f), ImVec4(0.196f, 0.196f, 0.196f, 1.0f), ImVec4(0.173f, 0.173f, 0.173f, 0.98f),
+        ImVec4(0.243f, 0.243f, 0.243f, 1.0f), ImVec4(0.298f, 0.298f, 0.298f, 1.0f), ImVec4(0.349f, 0.349f, 0.349f, 1.0f),
+        ImVec4(0.267f, 0.267f, 0.267f, 1.0f), ImVec4(0.910f, 0.451f, 0.137f, 1.0f), ImVec4(0.275f, 0.275f, 0.275f, 0.80f),
+        ImVec4(0.922f, 0.922f, 0.922f, 1.0f), ImVec4(0.549f, 0.549f, 0.549f, 1.0f), ImVec4(0.220f, 0.220f, 0.220f, 1.0f),
+        ImVec4(0.180f, 0.180f, 0.180f, 1.0f)
+    }},
+    {"Godot", {
+        ImVec4(0.125f, 0.145f, 0.192f, 1.0f), ImVec4(0.161f, 0.188f, 0.247f, 1.0f), ImVec4(0.141f, 0.165f, 0.216f, 0.98f),
+        ImVec4(0.196f, 0.227f, 0.298f, 1.0f), ImVec4(0.243f, 0.282f, 0.369f, 1.0f), ImVec4(0.286f, 0.333f, 0.435f, 1.0f),
+        ImVec4(0.220f, 0.255f, 0.333f, 1.0f), ImVec4(0.412f, 0.612f, 0.910f, 1.0f), ImVec4(0.255f, 0.294f, 0.380f, 0.75f),
+        ImVec4(0.890f, 0.914f, 0.957f, 1.0f), ImVec4(0.541f, 0.576f, 0.659f, 1.0f), ImVec4(0.184f, 0.216f, 0.282f, 1.0f),
+        ImVec4(0.106f, 0.125f, 0.165f, 1.0f)
+    }},
+    {"Metro", {
+        ImVec4(0.110f, 0.118f, 0.122f, 1.0f), ImVec4(0.149f, 0.161f, 0.165f, 1.0f), ImVec4(0.129f, 0.137f, 0.141f, 0.98f),
+        ImVec4(0.192f, 0.204f, 0.208f, 1.0f), ImVec4(0.251f, 0.259f, 0.251f, 1.0f), ImVec4(0.310f, 0.306f, 0.286f, 1.0f),
+        ImVec4(0.224f, 0.227f, 0.224f, 1.0f), ImVec4(0.831f, 0.431f, 0.184f, 1.0f), ImVec4(0.298f, 0.290f, 0.275f, 0.80f),
+        ImVec4(0.906f, 0.890f, 0.859f, 1.0f), ImVec4(0.553f, 0.541f, 0.518f, 1.0f), ImVec4(0.212f, 0.196f, 0.180f, 1.0f),
+        ImVec4(0.086f, 0.094f, 0.098f, 1.0f)
+    }},
+    {"Catppuccin Mocha", {
+        ImVec4(0.118f, 0.118f, 0.180f, 1.0f), ImVec4(0.149f, 0.149f, 0.224f, 1.0f), ImVec4(0.133f, 0.133f, 0.200f, 0.98f),
+        ImVec4(0.192f, 0.196f, 0.267f, 1.0f), ImVec4(0.271f, 0.278f, 0.353f, 1.0f), ImVec4(0.345f, 0.357f, 0.439f, 1.0f),
+        ImVec4(0.227f, 0.235f, 0.314f, 1.0f), ImVec4(0.706f, 0.745f, 0.996f, 1.0f), ImVec4(0.271f, 0.278f, 0.353f, 0.75f),
+        ImVec4(0.804f, 0.839f, 0.957f, 1.0f), ImVec4(0.498f, 0.518f, 0.612f, 1.0f), ImVec4(0.192f, 0.196f, 0.267f, 1.0f),
+        ImVec4(0.094f, 0.094f, 0.145f, 1.0f)
+    }},
+    {"Nord", {
+        ImVec4(0.180f, 0.204f, 0.251f, 1.0f), ImVec4(0.231f, 0.259f, 0.322f, 1.0f), ImVec4(0.204f, 0.231f, 0.286f, 0.98f),
+        ImVec4(0.263f, 0.298f, 0.369f, 1.0f), ImVec4(0.310f, 0.357f, 0.439f, 1.0f), ImVec4(0.361f, 0.416f, 0.510f, 1.0f),
+        ImVec4(0.298f, 0.337f, 0.416f, 1.0f), ImVec4(0.533f, 0.753f, 0.816f, 1.0f), ImVec4(0.298f, 0.337f, 0.416f, 0.80f),
+        ImVec4(0.925f, 0.937f, 0.957f, 1.0f), ImVec4(0.569f, 0.612f, 0.690f, 1.0f), ImVec4(0.263f, 0.298f, 0.369f, 1.0f),
+        ImVec4(0.149f, 0.169f, 0.208f, 1.0f)
+    }},
+    {"Gruvbox Dark", {
+        ImVec4(0.157f, 0.157f, 0.157f, 1.0f), ImVec4(0.196f, 0.188f, 0.184f, 1.0f), ImVec4(0.176f, 0.169f, 0.165f, 0.98f),
+        ImVec4(0.235f, 0.220f, 0.212f, 1.0f), ImVec4(0.314f, 0.286f, 0.271f, 1.0f), ImVec4(0.376f, 0.341f, 0.322f, 1.0f),
+        ImVec4(0.275f, 0.251f, 0.239f, 1.0f), ImVec4(0.843f, 0.600f, 0.129f, 1.0f), ImVec4(0.314f, 0.286f, 0.271f, 0.80f),
+        ImVec4(0.922f, 0.859f, 0.698f, 1.0f), ImVec4(0.573f, 0.514f, 0.455f, 1.0f), ImVec4(0.235f, 0.220f, 0.212f, 1.0f),
+        ImVec4(0.129f, 0.125f, 0.122f, 1.0f)
+    }},
+    {"Dracula", {
+        ImVec4(0.157f, 0.165f, 0.212f, 1.0f), ImVec4(0.192f, 0.204f, 0.263f, 1.0f), ImVec4(0.173f, 0.184f, 0.235f, 0.98f),
+        ImVec4(0.267f, 0.278f, 0.353f, 1.0f), ImVec4(0.325f, 0.341f, 0.431f, 1.0f), ImVec4(0.384f, 0.404f, 0.510f, 1.0f),
+        ImVec4(0.294f, 0.310f, 0.392f, 1.0f), ImVec4(0.741f, 0.576f, 0.976f, 1.0f), ImVec4(0.384f, 0.447f, 0.643f, 0.65f),
+        ImVec4(0.973f, 0.973f, 0.949f, 1.0f), ImVec4(0.545f, 0.576f, 0.702f, 1.0f), ImVec4(0.267f, 0.278f, 0.353f, 1.0f),
+        ImVec4(0.125f, 0.133f, 0.173f, 1.0f)
+    }},
+    {"Tokyo Night", {
+        ImVec4(0.102f, 0.106f, 0.149f, 1.0f), ImVec4(0.141f, 0.157f, 0.231f, 1.0f), ImVec4(0.122f, 0.137f, 0.208f, 0.98f),
+        ImVec4(0.161f, 0.180f, 0.259f, 1.0f), ImVec4(0.216f, 0.243f, 0.349f, 1.0f), ImVec4(0.267f, 0.298f, 0.427f, 1.0f),
+        ImVec4(0.192f, 0.216f, 0.310f, 1.0f), ImVec4(0.478f, 0.635f, 0.969f, 1.0f), ImVec4(0.255f, 0.282f, 0.408f, 0.75f),
+        ImVec4(0.753f, 0.792f, 0.961f, 1.0f), ImVec4(0.337f, 0.373f, 0.537f, 1.0f), ImVec4(0.161f, 0.180f, 0.259f, 1.0f),
+        ImVec4(0.082f, 0.086f, 0.125f, 1.0f)
+    }},
+    {"Neutral Gray", {
+        ImVec4(0.200f, 0.200f, 0.200f, 1.0f), ImVec4(0.239f, 0.239f, 0.239f, 1.0f), ImVec4(0.220f, 0.220f, 0.220f, 0.98f),
+        ImVec4(0.290f, 0.290f, 0.290f, 1.0f), ImVec4(0.349f, 0.349f, 0.349f, 1.0f), ImVec4(0.400f, 0.400f, 0.400f, 1.0f),
+        ImVec4(0.322f, 0.322f, 0.322f, 1.0f), ImVec4(0.600f, 0.600f, 0.600f, 1.0f), ImVec4(0.349f, 0.349f, 0.349f, 0.85f),
+        ImVec4(0.922f, 0.922f, 0.922f, 1.0f), ImVec4(0.569f, 0.569f, 0.569f, 1.0f), ImVec4(0.278f, 0.278f, 0.278f, 1.0f),
+        ImVec4(0.290f, 0.290f, 0.290f, 1.0f)
+    }},
+    {"Light", {
+        ImVec4(0.922f, 0.929f, 0.941f, 1.0f), ImVec4(0.961f, 0.965f, 0.973f, 1.0f), ImVec4(0.949f, 0.953f, 0.961f, 0.98f),
+        ImVec4(0.843f, 0.859f, 0.882f, 1.0f), ImVec4(0.776f, 0.800f, 0.835f, 1.0f), ImVec4(0.710f, 0.745f, 0.792f, 1.0f),
+        ImVec4(0.816f, 0.835f, 0.863f, 1.0f), ImVec4(0.467f, 0.659f, 0.922f, 1.0f), ImVec4(0.725f, 0.749f, 0.784f, 0.85f),
+        ImVec4(0.118f, 0.125f, 0.141f, 1.0f), ImVec4(0.451f, 0.471f, 0.510f, 1.0f), ImVec4(0.796f, 0.820f, 0.859f, 1.0f),
+        ImVec4(0.820f, 0.835f, 0.855f, 1.0f)
+    }}
+};
+
 void SetTheme(EditorConfig& cfg, const std::string& name) {
     ImGuiStyle& style = ImGui::GetStyle();
     SetupStyle();
     ImVec4* c = style.Colors;
     const bool pink = name == "Pastel Pink";
     const bool green = name == "Pastel Green";
+    for (const auto& preset : kPaletteThemePresets) {
+        if (name == preset.name) {
+            ApplyPaletteColors(c, cfg, preset.colors);
+            return;
+        }
+    }
     if (name == "AMOLED") {
         const ImVec4 window(0.0f, 0.0f, 0.0f, 1.0f);
         const ImVec4 panel(0.025f, 0.025f, 0.025f, 1.0f);
@@ -1644,7 +1831,11 @@ void SetTheme(EditorConfig& cfg, const std::string& name) {
 }
 
 bool IsPresetTheme(const std::string& name) {
-    return name == "ImGui" || name == "Pastel Pink" || name == "Pastel Green" || name == "AMOLED";
+    if (name == "ImGui" || name == "Pastel Pink" || name == "Pastel Green" || name == "AMOLED") return true;
+    for (const auto& preset : kPaletteThemePresets) {
+        if (name == preset.name) return true;
+    }
+    return false;
 }
 
 void ApplyTheme(EditorConfig& cfg) {
@@ -2250,20 +2441,40 @@ void DrawCreatorSavePopup() {
 
     ImGui::BeginChild(Tr("##CreatorSaveFileList"), ImVec2(0.0f, 0.0f), true);
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, 0.0f));
-    std::vector<fs::path> folders;
-    std::vector<fs::path> files;
-    std::error_code ec;
-    for (fs::directory_iterator it(g_creatorFolderBrowsePath, fs::directory_options::skip_permission_denied, ec), end; it != end; it.increment(ec)) {
-        if (ec) { ec.clear(); continue; }
-        std::error_code typeEc;
-        if (it->is_directory(typeEc) && !typeEc) {
-            folders.push_back(it->path());
-            continue;
+    static fs::path cachedBrowsePath;
+    static double cachedBrowseTime = -10.0;
+    static std::vector<fs::path> folders;
+    static std::vector<fs::path> files;
+    const double nowBrowse = ImGui::GetTime();
+    if (cachedBrowsePath != g_creatorFolderBrowsePath || (nowBrowse - cachedBrowseTime) >= 1.0) {
+        cachedBrowsePath = g_creatorFolderBrowsePath;
+        cachedBrowseTime = nowBrowse;
+        folders.clear();
+        files.clear();
+        std::error_code ec;
+        for (fs::directory_iterator it(g_creatorFolderBrowsePath, fs::directory_options::skip_permission_denied, ec), end; it != end; it.increment(ec)) {
+            if (ec) { ec.clear(); continue; }
+            std::error_code typeEc;
+            if (it->is_directory(typeEc) && !typeEc) {
+                folders.push_back(it->path());
+                continue;
+            }
+            if (it->is_regular_file(typeEc) && !typeEc && ToLower(it->path().extension().string()) == ".dds") files.push_back(it->path());
         }
-        if (it->is_regular_file(typeEc) && !typeEc && ToLower(it->path().extension().string()) == ".dds") files.push_back(it->path());
+        auto ciLess = [](const fs::path& a, const fs::path& b) {
+            const std::string sa = a.filename().string();
+            const std::string sb = b.filename().string();
+            const std::size_t n = std::min(sa.size(), sb.size());
+            for (std::size_t i = 0; i < n; ++i) {
+                const unsigned char ca = static_cast<unsigned char>(std::tolower(static_cast<unsigned char>(sa[i])));
+                const unsigned char cb = static_cast<unsigned char>(std::tolower(static_cast<unsigned char>(sb[i])));
+                if (ca != cb) return ca < cb;
+            }
+            return sa.size() < sb.size();
+        };
+        std::sort(folders.begin(), folders.end(), ciLess);
+        std::sort(files.begin(), files.end(), ciLess);
     }
-    std::sort(folders.begin(), folders.end(), [](const fs::path& a, const fs::path& b) { return ToLower(a.filename().string()) < ToLower(b.filename().string()); });
-    std::sort(files.begin(), files.end(), [](const fs::path& a, const fs::path& b) { return ToLower(a.filename().string()) < ToLower(b.filename().string()); });
 
     for (const fs::path& folder : folders) {
         const std::string label = std::string(Tr("FOLDER")) + "  " + folder.filename().string() + "##" + folder.generic_string();
@@ -2422,18 +2633,25 @@ void DrawMaterialCreator(int display_w, int display_h, EditorConfig& editorCfg) 
                 CreatorGridSection("HEIGHT INPUT");
                 if (CreatorGridCombo("Height channel", &g_materialCreatorNormalHeightChannel, heightChannels, 5, "Select which source channel is interpreted as height. Luminance combines RGB.")) GenerateCreatorNormalPreview();
                 if (CreatorGridCheckbox("Invert height", &g_materialCreatorNormalInvertHeight, "Swap raised and recessed areas before calculating normals.")) GenerateCreatorNormalPreview();
+                static bool normalSliderDirty = false;
+                static double normalPreviewLastTime = 0.0;
                 if (CreatorGridSlider("Black point", &g_materialCreatorNormalBlackPoint, 0.0f, 1.0f, "Source values at or below this level become the minimum height.")) {
                     if (g_materialCreatorNormalBlackPoint > g_materialCreatorNormalWhitePoint) g_materialCreatorNormalWhitePoint = g_materialCreatorNormalBlackPoint;
-                    GenerateCreatorNormalPreview();
+                    normalSliderDirty = true;
                 }
                 if (CreatorGridSlider("White point", &g_materialCreatorNormalWhitePoint, 0.0f, 1.0f, "Source values at or above this level become the maximum height.")) {
                     if (g_materialCreatorNormalWhitePoint < g_materialCreatorNormalBlackPoint) g_materialCreatorNormalBlackPoint = g_materialCreatorNormalWhitePoint;
-                    GenerateCreatorNormalPreview();
+                    normalSliderDirty = true;
                 }
-                if (CreatorGridSlider("Smoothing", &g_materialCreatorNormalSmoothing, 0.0f, 1.0f, "Blend toward a Gaussian blur before calculating normals to reduce speckle.")) GenerateCreatorNormalPreview();
-                if (CreatorGridSlider("Sharpening", &g_materialCreatorNormalSharpness, 0.0f, 4.0f, "Increase local source contrast before deriving height; this can amplify noise.")) GenerateCreatorNormalPreview();
+                if (CreatorGridSlider("Smoothing", &g_materialCreatorNormalSmoothing, 0.0f, 1.0f, "Blend toward a Gaussian blur before calculating normals to reduce speckle.")) normalSliderDirty = true;
+                if (CreatorGridSlider("Sharpening", &g_materialCreatorNormalSharpness, 0.0f, 4.0f, "Increase local source contrast before deriving height; this can amplify noise.")) normalSliderDirty = true;
                 CreatorGridSection("NORMAL SETTINGS");
-                if (CreatorGridSlider("Strength", &g_materialCreatorNormalStrength, 0.0f, 8.0f, "Controls how strongly height changes tilt the surface. Zero produces a flat normal map.")) GenerateCreatorNormalPreview();
+                if (CreatorGridSlider("Strength", &g_materialCreatorNormalStrength, 0.0f, 8.0f, "Controls how strongly height changes tilt the surface. Zero produces a flat normal map.")) normalSliderDirty = true;
+                if (normalSliderDirty && (!ImGui::IsAnyItemActive() || (ImGui::GetTime() - normalPreviewLastTime) >= 0.05)) {
+                    GenerateCreatorNormalPreview();
+                    normalSliderDirty = false;
+                    normalPreviewLastTime = ImGui::GetTime();
+                }
                 if (CreatorGridCombo("Gradient filter", &g_materialCreatorNormalFilter, filters, 3, "Choose how neighboring height samples are converted into X/Y surface slopes.")) GenerateCreatorNormalPreview();
                 if (CreatorGridCheckbox("Wrap edges", &g_materialCreatorNormalTileEdges, "Wrap sampling across image borders to avoid seams on repeating textures.")) GenerateCreatorNormalPreview();
                 if (CreatorGridCheckbox("Flip X", &g_materialCreatorFlipX, "Reverse the red-channel direction to match the model tangent-space convention.")) GenerateCreatorNormalPreview();
@@ -2465,21 +2683,28 @@ void DrawMaterialCreator(int display_w, int display_h, EditorConfig& editorCfg) 
                 const char* glossFormats[] = { "BC4", "BC7" };
                 CreatorGridSection("SOURCE");
                 if (CreatorGridCombo("Gloss source", &g_materialCreatorGlossSource, glossSources, 5, "Choose luminance or a source channel to use as the gloss mask.")) GenerateCreatorGlossPreview();
+                static bool glossSliderDirty = false;
+                static double glossPreviewLastTime = 0.0;
                 if (CreatorGridSlider("Minimum level", &g_materialCreatorGlossLower, 0.0f, 1.0f, "Values below this become black when normalization is enabled.")) {
                     if (g_materialCreatorGlossLower > g_materialCreatorGlossUpper) g_materialCreatorGlossUpper = g_materialCreatorGlossLower;
-                    GenerateCreatorGlossPreview();
+                    glossSliderDirty = true;
                 }
                 if (CreatorGridSlider("Maximum level", &g_materialCreatorGlossUpper, 0.0f, 1.0f, "Values above this become white when normalization is enabled.")) {
                     if (g_materialCreatorGlossUpper < g_materialCreatorGlossLower) g_materialCreatorGlossLower = g_materialCreatorGlossUpper;
-                    GenerateCreatorGlossPreview();
+                    glossSliderDirty = true;
                 }
                 if (CreatorGridCheckbox("Normalize range", &g_materialCreatorGlossNormalize, "Stretch the selected minimum/maximum range across the full gloss range.")) GenerateCreatorGlossPreview();
-                if (CreatorGridSlider("Softness", &g_materialCreatorGlossSoftness, 0.0f, 1.0f, "Blend the linear response toward smoothstep.")) GenerateCreatorGlossPreview();
+                if (CreatorGridSlider("Softness", &g_materialCreatorGlossSoftness, 0.0f, 1.0f, "Blend the linear response toward smoothstep.")) glossSliderDirty = true;
                 CreatorGridSection("ADJUSTMENTS");
-                if (CreatorGridSlider("Contrast", &g_materialCreatorGlossContrast, 0.0f, 4.0f, "Expand or compress values around middle gray.")) GenerateCreatorGlossPreview();
-                if (CreatorGridSlider("Brightness", &g_materialCreatorGlossBrightness, -1.0f, 1.0f, "Add or subtract a constant from every gloss value.")) GenerateCreatorGlossPreview();
-                if (CreatorGridSlider("Gamma", &g_materialCreatorGlossPower, 0.05f, 8.0f, "Below 1 brightens midtones; above 1 darkens them.")) GenerateCreatorGlossPreview();
-                if (CreatorGridSlider("Sharpening", &g_materialCreatorGlossSharpness, 0.0f, 4.0f, "Increase local source contrast before extracting gloss; this can amplify noise.")) GenerateCreatorGlossPreview();
+                if (CreatorGridSlider("Contrast", &g_materialCreatorGlossContrast, 0.0f, 4.0f, "Expand or compress values around middle gray.")) glossSliderDirty = true;
+                if (CreatorGridSlider("Brightness", &g_materialCreatorGlossBrightness, -1.0f, 1.0f, "Add or subtract a constant from every gloss value.")) glossSliderDirty = true;
+                if (CreatorGridSlider("Gamma", &g_materialCreatorGlossPower, 0.05f, 8.0f, "Below 1 brightens midtones; above 1 darkens them.")) glossSliderDirty = true;
+                if (CreatorGridSlider("Sharpening", &g_materialCreatorGlossSharpness, 0.0f, 4.0f, "Increase local source contrast before extracting gloss; this can amplify noise.")) glossSliderDirty = true;
+                if (glossSliderDirty && (!ImGui::IsAnyItemActive() || (ImGui::GetTime() - glossPreviewLastTime) >= 0.05)) {
+                    GenerateCreatorGlossPreview();
+                    glossSliderDirty = false;
+                    glossPreviewLastTime = ImGui::GetTime();
+                }
                 if (CreatorGridCheckbox("Invert mask", &g_materialCreatorGlossInvert, "Swap matte and glossy regions after extracting the selected source.")) GenerateCreatorGlossPreview();
                 CreatorGridSection("OUTPUT");
                 if (CreatorGridCheckbox("Mipmaps", &g_materialCreatorGlossMipmaps, "Write smaller filtered levels for distant or minified surfaces.")) GenerateCreatorGlossPreview();
@@ -2508,20 +2733,27 @@ void DrawMaterialCreator(int display_w, int display_h, EditorConfig& editorCfg) 
                 CreatorGridSection("HEIGHT INPUT");
                 if (CreatorGridCombo("Height channel", &g_creatorBumpHeightChannel, heightChannels, 5, "PrimeXT reads _hmap from its red channel. Select another channel only if the source stores height elsewhere.")) GenerateCreatorBumpPreview();
                 if (CreatorGridCheckbox("Invert height", &g_creatorBumpInvert, "Swap raised and recessed areas.")) GenerateCreatorBumpPreview();
+                static bool bumpSliderDirty = false;
+                static double bumpPreviewLastTime = 0.0;
                 if (CreatorGridSlider("Black point", &g_creatorBumpBlackPoint, 0.0f, 1.0f, "Source values at or below this level become the minimum height.")) {
                     if (g_creatorBumpBlackPoint > g_creatorBumpWhitePoint) g_creatorBumpWhitePoint = g_creatorBumpBlackPoint;
-                    GenerateCreatorBumpPreview();
+                    bumpSliderDirty = true;
                 }
                 if (CreatorGridSlider("White point", &g_creatorBumpWhitePoint, 0.0f, 1.0f, "Source values at or above this level become the maximum height.")) {
                     if (g_creatorBumpWhitePoint < g_creatorBumpBlackPoint) g_creatorBumpBlackPoint = g_creatorBumpWhitePoint;
-                    GenerateCreatorBumpPreview();
+                    bumpSliderDirty = true;
                 }
-                if (CreatorGridSlider("Gamma", &g_creatorBumpGamma, 0.1f, 4.0f, "Adjust the distribution of height values after level remapping. 1.0 leaves it unchanged.")) GenerateCreatorBumpPreview();
-                if (CreatorGridSlider("Smoothing", &g_creatorBumpSmoothing, 0.0f, 1.0f, "Blend toward a Gaussian blur to reduce small height variations.")) GenerateCreatorBumpPreview();
-                if (CreatorGridSlider("Sharpening", &g_creatorBumpSharpness, 0.0f, 4.0f, "Increase local source contrast before extracting height; this can amplify noise.")) GenerateCreatorBumpPreview();
+                if (CreatorGridSlider("Gamma", &g_creatorBumpGamma, 0.1f, 4.0f, "Adjust the distribution of height values after level remapping. 1.0 leaves it unchanged.")) bumpSliderDirty = true;
+                if (CreatorGridSlider("Smoothing", &g_creatorBumpSmoothing, 0.0f, 1.0f, "Blend toward a Gaussian blur to reduce small height variations.")) bumpSliderDirty = true;
+                if (CreatorGridSlider("Sharpening", &g_creatorBumpSharpness, 0.0f, 4.0f, "Increase local source contrast before extracting height; this can amplify noise.")) bumpSliderDirty = true;
                 CreatorGridSection("ADJUSTMENTS");
-                if (CreatorGridSlider("Contrast", &g_creatorBumpContrast, 0.0f, 4.0f, "Expand or compress heights around middle gray.")) GenerateCreatorBumpPreview();
-                if (CreatorGridSlider("Brightness", &g_creatorBumpBrightness, -1.0f, 1.0f, "Raise or lower the whole height range.")) GenerateCreatorBumpPreview();
+                if (CreatorGridSlider("Contrast", &g_creatorBumpContrast, 0.0f, 4.0f, "Expand or compress heights around middle gray.")) bumpSliderDirty = true;
+                if (CreatorGridSlider("Brightness", &g_creatorBumpBrightness, -1.0f, 1.0f, "Raise or lower the whole height range.")) bumpSliderDirty = true;
+                if (bumpSliderDirty && (!ImGui::IsAnyItemActive() || (ImGui::GetTime() - bumpPreviewLastTime) >= 0.05)) {
+                    GenerateCreatorBumpPreview();
+                    bumpSliderDirty = false;
+                    bumpPreviewLastTime = ImGui::GetTime();
+                }
                 if (CreatorGridCheckbox("Normalize", &g_creatorBumpNormalize, "Stretch the remaining range to black and white. Off preserves authored PrimeXT _hmap values.")) GenerateCreatorBumpPreview();
                 if (CreatorGridCheckbox("Wrap edges", &g_creatorBumpTileEdges, "Wrap the smoothing filter across image borders for repeating textures.")) GenerateCreatorBumpPreview();
                 CreatorGridSection("OUTPUT");
@@ -2743,8 +2975,11 @@ void DrawEditorPanels(
                         for (auto& p : mat.params) if (p.first == "material") p.second = physicalMaterialTypes[mat.matTypeIndex];
                     }
                 }
+                static bool pendingParamSave = false;
+                bool applyClicked = false;
                 if (ImGui::Button(Tr("Apply Changes"))) {
                     materialParamsChanged = true;
+                    applyClicked = true;
                     mat.syncParams();
                     mat.loadTextures();
                 }
@@ -2756,11 +2991,16 @@ void DrawEditorPanels(
                     mat.refractScale = std::max(mat.refractScale, 0.0f);
                     mat.aberrationScale = std::max(mat.aberrationScale, 0.0f);
                     mat.syncParams();
+                    pendingParamSave = true;
+                }
+                if (pendingParamSave && (applyClicked || !ImGui::IsAnyItemActive())) {
                     SaveMaterialsAndRefreshText(currentFileName, materials);
+                    pendingParamSave = false;
                 }
                 if (ImGui::Button(Tr("Save All"))) {
                     mat.syncParams();
                     SaveMaterialsAndRefreshText(currentFileName, materials);
+                    pendingParamSave = false;
                 }
             }
             ImGui::Separator();
@@ -3670,11 +3910,18 @@ void DrawEditorUI(
                     ImGui::BeginTable(Tr("ThemeTop"), 1, ImGuiTableFlags_SizingStretchSame | ImGuiTableFlags_BordersInnerV);
                     ImGui::TableNextColumn();
                     if (ImGui::BeginCombo(Tr("##Theme"), customSelected ? customDisplayName.c_str() : Tr(editorCfg.themeName.c_str()))) {
-                        const char* builtins[] = {"ImGui", "Pastel Pink", "Pastel Green", "AMOLED"};
-                        for (const char* theme : builtins) {
+                        const char* baseBuiltins[] = {"ImGui", "Pastel Pink", "Pastel Green", "AMOLED"};
+                        for (const char* theme : baseBuiltins) {
                             const bool selected = editorCfg.themeName == theme;
                             if (ImGui::Selectable(Tr(theme), selected)) {
                                 editorCfg.themeName = theme;
+                                ApplyTheme(editorCfg);
+                            }
+                        }
+                        for (const auto& preset : kPaletteThemePresets) {
+                            const bool selected = editorCfg.themeName == preset.name;
+                            if (ImGui::Selectable(Tr(preset.name), selected)) {
+                                editorCfg.themeName = preset.name;
                                 ApplyTheme(editorCfg);
                             }
                         }
