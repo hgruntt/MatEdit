@@ -971,6 +971,9 @@ std::string CanonicalMaterialParamName(const std::string& name) {
     if (lower == "diffusemap") return "diffuseMap";
     if (lower == "normalmap") return "normalMap";
     if (lower == "glossmap") return "glossMap";
+    if (lower == "lumamap") return "LumaMap";
+    if (lower == "bumpmap" || lower == "bump") return "bumpMap";
+    if (lower == "texturescale") return "textureScale";
     if (lower == "aberrationscale") return "aberrationScale";
     if (lower == "reflectscale") return "reflectScale";
     if (lower == "refractscale") return "refractScale";
@@ -994,7 +997,7 @@ bool SaveAllMaterials(const std::string& path, const std::vector<Material>& mate
             const std::string key = CanonicalMaterialParamName(p.first);
             if (key.empty() || !writtenParams.insert(key).second) continue;
             std::string value = p.second;
-            if (key == "diffuseMap" || key == "normalMap" || key == "glossMap" || key == "detailmap") {
+            if (key == "diffuseMap" || key == "normalMap" || key == "glossMap" || key == "LumaMap" || key == "bumpMap" || key == "detailmap") {
                 value = NormalizeMaterialTextureReference(value);
                 if (key == "diffuseMap" &&
                     ToLower(fs::path(value).stem().string()) == ToLower(fs::path(mat.name).stem().string())) {
